@@ -38,7 +38,8 @@ from app.schemas_dominio import (
     ConversacionOut, HiloOut, MensajeInapropiadoOut, MensajeIn, MensajeOut, ParticipanteOut,
     ReporteCreadoOut, ReporteIn,
 )
-from app.servicios import ahora
+from app.citas_servicio import cita_out, cita_vigente, hay_cita_activa
+from app.servicios import ahora, ahora_chile
 from app.utils import nombre_corto
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
@@ -108,12 +109,13 @@ def _borrar_vencidos(db: Session, postulaciones: List[models.Postulacion]) -> No
 
 
 # ---------- consultas ----------
-def _base(db: Session):
+def _base(db: Session, con_citas: bool = False):
     """
     Postulaciones con todo lo que necesita una conversación, en UNA sola consulta
     (cada consulta extra son ~100 ms con la base en la nube y el chat se consulta cada pocos segundos).
+    Con `con_citas` también trae, en la misma consulta, la atención acordada y su inasistencia.
     """
-    return (
+    consulta = (
         db.query(models.Postulacion)
         .join(models.Solicitud, models.Postulacion.solicitud_id == models.Solicitud.id)
         .options(
@@ -128,6 +130,9 @@ def _base(db: Session):
             joinedload(models.Postulacion.bloqueo_chat),
         )
     )
+    if con_citas:
+        consulta = consulta.options(joinedload(models.Postulacion.citas).joinedload(models.Cita.inasistencia))
+    return consulta
 
 
 def _solo_mias(consulta, usuario: models.Usuario):
@@ -136,8 +141,12 @@ def _solo_mias(consulta, usuario: models.Usuario):
     return consulta.filter(models.Solicitud.paciente_id == usuario.id)
 
 
-def _visible(db: Session, postulacion_id: int, usuario: models.Usuario) -> models.Postulacion:
-    p = _solo_mias(_base(db), usuario).filter(models.Postulacion.id == postulacion_id).first()
+def _visible(
+    db: Session, postulacion_id: int, usuario: models.Usuario, con_citas: bool = False
+) -> models.Postulacion:
+    consulta = _solo_mias(_base(db, con_citas), usuario).filter(models.Postulacion.id == postulacion_id)
+    # Con una colección cargada en la misma consulta no se usa LIMIT (first), para no armar una subconsulta.
+    p = consulta.one_or_none() if con_citas else consulta.first()
     if p is None:
         raise HTTPException(status_code=404, detail="Conversación no encontrada")
     return p
@@ -266,7 +275,7 @@ def ver_hilo(
     transacción y solo hace commit si algo cambió (un commit "expira" los objetos cargados y
     obligaría a volver a consultarlos uno por uno).
     """
-    p = _visible(db, postulacion_id, usuario)
+    p = _visible(db, postulacion_id, usuario, con_citas=True)
     _borrar_vencidos(db, [p])
 
     # Abrir el hilo = leer lo que escribió la otra persona.
@@ -291,9 +300,14 @@ def ver_hilo(
         len(recientes) >= sanciones.MIN_MENSAJES_REPORTAR
         and not sanciones.tiene_reporte_pendiente(db, p.id, usuario.id)
     )
+    # La atención acordada viene en la misma consulta de la conversación (sin ir otra vez a la base).
+    ahora_ = ahora_chile()
+    vigente = cita_vigente(p.citas)
     salida = HiloOut(
         conversacion=_conversacion_out(p, usuario, 0, recientes[-1] if recientes else None),
         mensajes=[_mensaje_out(m, usuario) for m in recientes],
+        cita=cita_out(vigente, usuario.rol, ahora_, _en_curso(p)) if vigente else None,
+        puede_proponer=usuario.rol == "estudiante" and _puede_escribir(p) and not hay_cita_activa(p.citas, ahora_),
         mensajes_inapropiados=_mensajes_inapropiados(db, p, usuario),
         puede_reportar=puede_reportar,
         aviso_moderacion=aviso,

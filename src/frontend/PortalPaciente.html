@@ -102,9 +102,12 @@
 
       <!-- MODO 1: Haz tu consulta (búsqueda semántica, no publica nada) -->
       <div id="panel-consultar">
-        <p class="finder__lead">
-          Cuéntanos con tus palabras qué procedimiento buscas.
-        </p>
+        <div class="finder__lead-fila">
+          <p class="finder__lead">Cuéntanos con tus palabras qué procedimiento buscas.</p>
+          <button type="button" class="boton-datos" id="abrir-aviso-datos" aria-haspopup="dialog">
+            <span class="boton-datos__signo" aria-hidden="true">!</span> Tus datos y esta búsqueda
+          </button>
+        </div>
 
         <!-- Aviso de uso de IA: reúne lo que podría ser riesgoso para que el resto de la pantalla quede limpio -->
         <aside class="aviso-ia" role="note">
@@ -112,9 +115,8 @@
           <div>
             <strong>Esta búsqueda usa inteligencia artificial</strong>
             <p>
-              Solo entrega recomendaciones y puede equivocarse. No escribas tu nombre, RUT ni teléfono, y si tienes dudas
-              consúltalas con uno de los estudiantes. Si prefieres no usarla, no hay problema:
-              <button type="button" class="aviso-ia__enlace" data-modo="publicar">publica tu solicitud directamente</button>.
+              Puede equivocarse. No escribas tu nombre, RUT ni teléfono. ¿Prefieres no usarla?
+              <button type="button" class="aviso-ia__enlace" data-modo="publicar">Publica tu solicitud directamente</button>.
             </p>
           </div>
         </aside>
@@ -232,6 +234,42 @@
       <div id="chat-app"></div>
     </section>
   </main>
+
+  <!-- Lo que pasa con los datos en la búsqueda con IA (se abre con el botón "!") -->
+  <dialog class="dialogo-datos" id="dialogo-datos" aria-labelledby="dialogo-datos-titulo">
+    <div class="dialogo-datos__cabecera">
+      <span class="boton-datos__signo" aria-hidden="true">!</span>
+      <h2 id="dialogo-datos-titulo">Tus datos y esta búsqueda</h2>
+    </div>
+    <div class="dialogo-datos__cuerpo">
+      <h3>Qué ocurre con lo que escribes</h3>
+      <p>
+        Tu texto se envía a <strong>Gemini</strong>, la inteligencia artificial de Google, solo para entender qué procedimiento
+        describes. Antes de enviarlo, DentMatch quita de forma automática el RUT, teléfonos, correos, direcciones y nombres que detecte.
+        No guardamos lo que escribes en esta búsqueda; solo se guarda si publicas una solicitud.
+      </p>
+      <h3>Lo que debes tener presente</h3>
+      <ul>
+        <li>Hoy usamos el <strong>plan gratuito</strong> de Gemini: Google puede usar los textos enviados para mejorar sus servicios y personas autorizadas podrían revisarlos.</li>
+        <li>Los textos se procesan en servidores de Google fuera de Chile.</li>
+        <li>El filtro automático reduce el riesgo, pero no es perfecto: un dato escrito de forma poco común podría no detectarse.</li>
+      </ul>
+      <h3>Sugerencias para cuidarte</h3>
+      <ul>
+        <li>Describe tus <strong>síntomas</strong> (qué te duele, desde cuándo), no quién eres.</li>
+        <li>No escribas tu nombre, RUT, teléfono, correo ni dirección, ni datos de otras personas.</li>
+        <li>Evita contar diagnósticos, enfermedades o medicamentos que no sean necesarios para tu consulta.</li>
+        <li>Si prefieres no usar IA, publica tu solicitud directamente: no es obligatorio usar esta búsqueda.</li>
+      </ul>
+      <p class="dialogo-datos__nota">
+        Esta búsqueda no es un diagnóstico. Puedes pedir acceso, corrección o eliminación de tus datos; el detalle está en los
+        <a href="/terminos" target="_blank" rel="noopener">términos y la política de datos</a>.
+      </p>
+    </div>
+    <div class="dialogo-datos__pie">
+      <button type="button" class="btn btn--primary" id="cerrar-aviso-datos">Entendido</button>
+    </div>
+  </dialog>
 
   <!-- ============ 6. PIE DE PÁGINA ============ -->
   <footer class="site-footer">

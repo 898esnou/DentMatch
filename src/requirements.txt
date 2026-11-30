@@ -18,3 +18,4 @@ numpy
 python-dotenv
 PyYAML
 psycopg[binary]
+tzdata

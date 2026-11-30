@@ -1,0 +1,112 @@
+"""
+Reglas de la atención acordada en el chat (tabla `citas`), sin base de datos ni red.
+
+Flujo:
+  1. El estudiante propone fecha, hora, lugar y una nota  -> estado "Propuesta".
+  2. El paciente acepta o rechaza                         -> "Aceptada" | "Rechazada".
+  3. Cancelar una atención aceptada:
+       - el estudiante, cuando quiera                      -> "Cancelada" (se le avisa al paciente);
+       - el paciente con al menos 1 hora de anticipación   -> "Cancelada paciente" (sin consecuencias);
+       - el paciente con MENOS de 1 hora                   -> "Cancelada paciente" + inasistencia.
+  4. Pasada la hora acordada el estudiante marca "Realizada" o "No asistió" (esto último crea la inasistencia).
+  5. Un administrador decide si la inasistencia cuenta como strike. No hay sanción automática.
+
+Todo se calcula al momento de leer o actuar: no hay tareas programadas (Vercel no las admite en el plan gratuito).
+Las horas son la hora de la pared de Chile (ver servicios.ahora_chile).
+"""
+from datetime import datetime, timedelta
+from typing import List, Optional
+
+MARGEN_CANCELACION_HORAS = 1     # el paciente debe cancelar con al menos esta anticipación
+MAX_DIAS_ANTICIPACION = 120  # no se acuerdan atenciones a más de ~4 meses
+
+ESTADOS_ACTIVOS = ("Propuesta", "Aceptada")
+
+
+def en_margen_de_cancelacion(fecha_hora: datetime, ahora: datetime) -> bool:
+    """True si ya falta menos de 1 hora (o ya pasó): cancelar ahora cuenta como cancelación tardía."""
+    return ahora > fecha_hora - timedelta(hours=MARGEN_CANCELACION_HORAS)
+
+
+def esta_activa(estado: str, fecha_hora: datetime, ahora: datetime) -> bool:
+    """Una propuesta vigente o una atención aceptada que aún no se resolvió impide proponer otra."""
+    return (estado == "Propuesta" and fecha_hora > ahora) or estado == "Aceptada"
+
+
+def acciones_disponibles(estado: str, fecha_hora: datetime, rol: str, ahora: datetime, en_curso: bool) -> List[str]:
+    """Qué puede hacer esta persona con la atención en este momento."""
+    if not en_curso:
+        return []
+    futura = fecha_hora > ahora
+    if estado == "Propuesta" and futura:
+        return ["responder"] if rol == "paciente" else ["retirar"]
+    if estado == "Aceptada":
+        if futura:
+            return ["cancelar"]
+        if rol == "estudiante":
+            return ["realizada", "no_asistio"]
+    return []
+
+
+def validar_fecha_propuesta(fecha_hora: datetime, ahora: datetime) -> Optional[str]:
+    """Mensaje de error si la fecha propuesta no sirve; None si está bien."""
+    if fecha_hora <= ahora + timedelta(hours=MARGEN_CANCELACION_HORAS):
+        return "La fecha y hora deben ser al menos 1 hora más adelante."
+    if fecha_hora > ahora + timedelta(days=MAX_DIAS_ANTICIPACION):
+        return "La fecha está demasiado lejos: acuerda una atención de los próximos meses."
+    return None
+
+
+def texto_fecha(fecha_hora: datetime) -> str:
+    """'03/12/2026 a las 15:30'"""
+    return f"{fecha_hora:%d/%m/%Y} a las {fecha_hora:%H:%M}"
+
+
+# ---------------------------------------------------------------- textos de los avisos
+def aviso_propuesta(estudiante: str, fecha_hora: datetime) -> str:
+    return f"{estudiante} te propuso una atención el {texto_fecha(fecha_hora)}. Entra a Mensajes para aceptarla o rechazarla."
+
+
+def aviso_respuesta(paciente: str, fecha_hora: datetime, aceptada: bool) -> str:
+    resultado = "aceptó" if aceptada else "rechazó"
+    return f"{paciente} {resultado} la atención del {texto_fecha(fecha_hora)}."
+
+
+def aviso_estudiante_cancela(estudiante: str, fecha_hora: datetime) -> str:
+    return (
+        f"{estudiante} canceló la atención del {texto_fecha(fecha_hora)}. Lamentamos el inconveniente. "
+        "Te sugerimos buscar a otro estudiante desde «Buscar atención»."
+    )
+
+
+def aviso_paciente_cancela_a_tiempo_para_paciente(fecha_hora: datetime) -> str:
+    return (
+        f"Cancelaste la atención del {texto_fecha(fecha_hora)}. Gracias por avisar con tiempo: así el estudiante puede "
+        "atender a otra persona. Si aún necesitas el tratamiento, busca a otro estudiante y acuerda otro día."
+    )
+
+
+def aviso_paciente_cancela_a_tiempo_para_estudiante(paciente: str, fecha_hora: datetime) -> str:
+    return (
+        f"{paciente} canceló con anticipación la atención del {texto_fecha(fecha_hora)}. "
+        "Ya puedes aceptar a otros pacientes en ese horario."
+    )
+
+
+def aviso_inasistencia_para_paciente(fecha_hora: datetime, tipo: str) -> str:
+    que = (
+        "Cancelaste con menos de 1 hora de anticipación la atención" if tipo == "cancelacion_tardia" else "No asististe a la atención"
+    )
+    return (
+        f"{que} del {texto_fecha(fecha_hora)}. Es una mala práctica: el estudiante pierde la oportunidad de "
+        "atender a otro paciente, y un administrador podría sancionarte. Si quieres, cuéntanos qué ocurrió en el chat; "
+        "es opcional. Recuerda presentarte a lo que acuerdas o cancelar con al menos 1 hora de anticipación."
+    )
+
+
+def aviso_inasistencia_para_estudiante(paciente: str, fecha_hora: datetime, tipo: str) -> str:
+    que = "canceló con menos de 1 hora de anticipación" if tipo == "cancelacion_tardia" else "no asistió a"
+    return (
+        f"Registramos que {paciente} {que} la atención del {texto_fecha(fecha_hora)}. "
+        "Un administrador la revisará y decidirá."
+    )

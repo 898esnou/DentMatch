@@ -85,6 +85,10 @@
 /* ---------- filas (verificaciones y cuentas) ---------- */
 .filas { display: flex; flex-direction: column; gap: 10px; }
 .filas .fila { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); }
+.versiones { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; width: 100%; }
+.version { padding: 10px 12px; border-radius: var(--radius-md); background: var(--panel-bg); }
+.version small { display: block; margin-bottom: 2px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+.version p { margin: 0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
 .fila__persona { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 220px; }
 .fila__persona .avatar { width: 40px; height: 40px; font-size: 13px; flex-shrink: 0; }
 .fila__persona strong { display: block; font-size: 14px; }

@@ -44,7 +44,7 @@ def test_variantes_para_detectar_duplicados():
 # ---------- registro ----------
 def _registro(client, **extra):
     datos = {"nombre_completo": "Persona Prueba", "rut": "12345678-5", "correo": "p@test.cl",
-             "contrasena": "123456", "rol": "paciente"}
+             "contrasena": "123456", "rol": "paciente", "acepta_terminos": "true"}
     datos.update(extra)
     return client.post("/api/registro", data=datos)
 

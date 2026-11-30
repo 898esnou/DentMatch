@@ -163,6 +163,8 @@ class EstudianteOut(BaseModel):
     # Solo viene cuando se pide con ?solicitud_id= o en los resultados de la búsqueda.
     puntaje: Optional[int] = None
     motivos: List[str] = []
+    # Lo que no coincide (hoy solo la disponibilidad), para mostrarlo al final de los motivos.
+    desajustes: List[str] = []
 
 
 # ---------- POSTULACIONES ----------
@@ -300,9 +302,52 @@ class MensajeInapropiadoOut(BaseModel):
     fecha: datetime
 
 
+# ---------- ATENCIÓN ACORDADA (citas) E INASISTENCIAS ----------
+class InasistenciaOut(BaseModel):
+    """Lo que ven el paciente y el estudiante de una inasistencia registrada."""
+    id: int
+    tipo: str                                   # 'cancelacion_tardia' | 'no_asistio'
+    estado: str                                 # 'Pendiente' | 'Resuelto'
+    puede_explicar: bool = False                # el paciente aún puede escribir su explicación (opcional)
+    explicacion: Optional[str] = None
+
+
+class CitaOut(BaseModel):
+    id: int
+    estado: str
+    fecha_hora: datetime
+    lugar: Optional[str] = None
+    descripcion: Optional[str] = None
+    # Lo que ESTA persona puede hacer ahora: responder, retirar, cancelar, realizada, no_asistio.
+    acciones: List[str] = []
+    cancelacion_tardia: bool = False            # si el paciente cancela ahora, cuenta como inasistencia
+    inasistencia: Optional[InasistenciaOut] = None
+
+
+class CitaIn(BaseModel):
+    postulacion_id: int
+    fecha_hora: datetime
+    lugar: str = Field(..., min_length=3, max_length=150)
+    descripcion: Optional[str] = Field(None, max_length=300)
+
+
+class RespuestaCitaIn(BaseModel):
+    accion: Literal["aceptar", "rechazar"]
+
+
+class NoAsistioIn(BaseModel):
+    nota: Optional[str] = Field(None, max_length=300)
+
+
+class ExplicacionIn(BaseModel):
+    texto: str = Field(..., min_length=5, max_length=500)
+
+
 class HiloOut(BaseModel):
     conversacion: ConversacionOut
     mensajes: List[MensajeOut]
+    cita: Optional[CitaOut] = None               # la atención acordada más reciente de esta conversación
+    puede_proponer: bool = False                 # el estudiante puede proponer una atención ahora
     # Lo que escribió la otra persona y se bloqueó; solo cuando su cuenta fue sancionada (chat detenido).
     mensajes_inapropiados: List[MensajeInapropiadoOut] = []
     puede_reportar: bool = False                 # ya hay suficientes mensajes y no reporté aún
@@ -398,7 +443,36 @@ class CuentaAdminOut(BaseModel):
     reportes_recibidos: int
 
 
+DecisionInasistencia = Literal["strike", "descartar"]
+
+
+class DecisionInasistenciaIn(BaseModel):
+    decision: DecisionInasistencia
+    nota: Optional[str] = Field(None, max_length=500)
+
+
+class InasistenciaAdminOut(BaseModel):
+    id: int
+    tipo: str
+    estado: str
+    decision: Optional[str] = None
+    nota_admin: Optional[str] = None
+    fecha_creacion: datetime
+    fecha_resolucion: Optional[datetime] = None
+    cita_fecha_hora: datetime
+    cita_lugar: Optional[str] = None
+    solicitud_codigo: Optional[str] = None
+    paciente_id: int
+    paciente_nombre: str
+    estudiante_nombre: str
+    nota_estudiante: Optional[str] = None
+    explicacion_paciente: Optional[str] = None
+    strikes_paciente: int                        # strikes ya aplicados a este paciente (esta incluida si ya se decidió)
+    inasistencias_paciente: int                  # inasistencias registradas del paciente en total
+
+
 class ResumenAdminOut(BaseModel):
+    inasistencias_pendientes: int = 0
     reportes_pendientes: int
     reportes_automaticos_pendientes: int
     reportes_resueltos_30d: int

@@ -76,6 +76,7 @@
 
   function pintarSeccion() {
     if (seccion === "reportes") return verReportes();
+    if (seccion === "inasistencias") return verInasistencias();
     if (seccion === "verificaciones") return verVerificaciones();
     if (seccion === "cuentas") return verCuentas();
     return verResumen();
@@ -98,7 +99,79 @@
     if (!r.ok) return null;
     contador("cnt-reportes", r.data.reportes_pendientes);
     contador("cnt-verificaciones", r.data.verificaciones_pendientes);
+    contador("cnt-inasistencias", r.data.inasistencias_pendientes || 0);
     return r.data;
+  }
+
+  /* =====================================================================
+     INASISTENCIAS (pacientes que cancelaron tarde o no llegaron a una atención acordada)
+  ===================================================================== */
+  let filtroInasistencias = "Pendiente";
+
+  const TIPOS_INASISTENCIA = { cancelacion_tardia: "Canceló con menos de 1 hora", no_asistio: "No asistió" };
+
+  function tarjetaInasistencia(i) {
+    const resuelta = i.estado === "Resuelto";
+    const decision = resuelta
+      ? tag(i.decision === "strike" ? "Strike aplicado" : "Descartada", i.decision === "strike" ? "rojo" : "gris", i.decision === "strike" ? "gavel" : "check")
+      : "";
+    const conteo = `${i.inasistencias_paciente} inasistencia${i.inasistencias_paciente === 1 ? "" : "s"} · ${i.strikes_paciente} strike${i.strikes_paciente === 1 ? "" : "s"}`;
+    return `
+      <article class="fila fila--inasistencia">
+        <div class="fila__persona"><span class="avatar">${esc(iniciales(i.paciente_nombre))}</span>
+          <div><strong>${esc(i.paciente_nombre)}</strong>
+            <small>Estudiante: ${esc(i.estudiante_nombre)}${i.solicitud_codigo ? ` · ${esc(i.solicitud_codigo)}` : ""}</small></div></div>
+        <div class="fila__datos">
+          ${tag(TIPOS_INASISTENCIA[i.tipo] || i.tipo, "ambar", "event_busy")}
+          <span>Atención: ${esc(fechaLarga(i.cita_fecha_hora))}${i.cita_lugar ? ` · ${esc(i.cita_lugar)}` : ""}</span>
+          ${tag(conteo, i.strikes_paciente ? "rojo" : "gris")}
+          ${decision}
+        </div>
+        <div class="versiones">
+          <div class="version"><small>Estudiante</small><p>${i.nota_estudiante ? esc(i.nota_estudiante) : "Sin nota."}</p></div>
+          <div class="version"><small>Paciente</small><p>${i.explicacion_paciente ? esc(i.explicacion_paciente) : "No escribió una explicación."}</p></div>
+          ${i.nota_admin ? `<div class="version"><small>Nota interna</small><p>${esc(i.nota_admin)}</p></div>` : ""}
+        </div>
+        ${resuelta ? "" : `
+        <div class="fila__acciones">
+          <button type="button" class="btn btn--primary btn--sm" data-inasistencia="strike" data-id="${i.id}" data-nombre="${esc(i.paciente_nombre)}"><span class="material-symbols-rounded">gavel</span> Dar strike</button>
+          <button type="button" class="btn btn--ghost btn--sm" data-inasistencia="descartar" data-id="${i.id}" data-nombre="${esc(i.paciente_nombre)}"><span class="material-symbols-rounded">close</span> Descartar</button>
+        </div>`}
+      </article>`;
+  }
+
+  async function verInasistencias() {
+    const filtros = ["Pendiente", "Resuelto"].map((e) =>
+      `<button type="button" class="filtro ${filtroInasistencias === e ? "filtro--activo" : ""}" data-filtro-inasistencias="${e}">${e === "Pendiente" ? "Pendientes" : "Resueltas"}</button>`).join("");
+    const titulo = "Inasistencias";
+    const sub = "Pacientes que cancelaron con menos de 1 hora o no llegaron. Lee las dos versiones y decide si cuenta como strike.";
+    contenido.innerHTML = cabecera(titulo, sub, `<div class="admin__filtros">${filtros}</div>`) + `<p class="vacio-admin">Cargando…</p>`;
+    const r = await llamar(`/api/admin/inasistencias?estado=${encodeURIComponent(filtroInasistencias)}`);
+    if (seccion !== "inasistencias") return;
+    const lista = !r.ok ? vacio("sync_problem", textoDeError(r, "No se pudieron cargar las inasistencias."))
+      : r.data.length ? `<div class="filas">${r.data.map(tarjetaInasistencia).join("")}</div>`
+      : vacio("task_alt", filtroInasistencias === "Pendiente" ? "No hay inasistencias por revisar." : "Aún no hay inasistencias resueltas.");
+    contenido.innerHTML = cabecera(titulo, sub, `<div class="admin__filtros">${filtros}</div>`) + lista;
+  }
+
+  function decidirInasistencia(id, decision, nombre) {
+    const strike = decision === "strike";
+    abrirFormulario({
+      titulo: strike ? "Dar strike" : "Descartar inasistencia",
+      descripcion: strike
+        ? `Se registra un strike para ${nombre} y recibe un aviso. No suspende la cuenta por sí solo: si corresponde, usa Cuentas.`
+        : `No se registra ningún strike. ${nombre} recibe un aviso de que se revisó y se descartó.`,
+      textoBoton: strike ? "Dar strike" : "Descartar",
+      campos: [{ nombre: "nota", etiqueta: "Nota interna (opcional)", tipo: "textarea", maxlength: 500 }],
+      onEnviar: async (v) => {
+        const r = await llamar(`/api/admin/inasistencias/${id}/resolver`, "POST", { decision, nota: v.nota });
+        if (!r.ok) return { ok: false, error: textoDeError(r) };
+        mostrarAviso(strike ? "Strike registrado." : "Inasistencia descartada.");
+        actualizarContadores();
+        verInasistencias();
+        return { ok: true };
+      },
+    });
   }
 
   /* =====================================================================
@@ -509,6 +582,13 @@
   }
 
   contenido.addEventListener("click", (e) => {
+    const f = e.target.closest("[data-filtro-inasistencias]");
+    if (f) { filtroInasistencias = f.dataset.filtroInasistencias; return verInasistencias(); }
+    const d = e.target.closest("[data-inasistencia]");
+    if (d) return decidirInasistencia(Number(d.dataset.id), d.dataset.inasistencia, d.dataset.nombre);
+  });
+
+  contenido.addEventListener("click", (e) => {
     const m = e.target.closest("[data-ir]");
     if (m) irA(m.dataset.ir);
   });
@@ -516,7 +596,7 @@
   /* ---------- arranque y refresco ---------- */
   window.addEventListener("hashchange", () => {
     const destino = location.hash.slice(1);
-    if (["reportes", "verificaciones", "cuentas", "resumen"].includes(destino) && destino !== seccion) irA(destino);
+    if (["reportes", "inasistencias", "verificaciones", "cuentas", "resumen"].includes(destino) && destino !== seccion) irA(destino);
   });
 
   setInterval(async () => {
@@ -527,5 +607,5 @@
 
   const inicial = location.hash.slice(1);
   actualizarContadores();
-  irA(["reportes", "verificaciones", "cuentas", "resumen"].includes(inicial) ? inicial : "reportes");
+  irA(["reportes", "inasistencias", "verificaciones", "cuentas", "resumen"].includes(inicial) ? inicial : "reportes");
 })();

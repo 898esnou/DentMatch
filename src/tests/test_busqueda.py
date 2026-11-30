@@ -237,7 +237,7 @@ def test_puntaje_de_procedimiento_se_lleva_a_cero_uno():
 def test_puntaje_final_y_orden():
     assert calcular_puntaje(1.0, 1.0, 1.0) == 100
     assert calcular_puntaje(0.0, 0.0, 0.0) == 0
-    assert calcular_puntaje(1.0, None, None) == 75            # lo que falta cuenta como neutro (0.5)
+    assert calcular_puntaje(1.0, None, None) == 90            # lo que falta cuenta como casi neutro (0.8)
     coincide = calcular_puntaje(0.6, 1.0, 1.0)
     desconocido = calcular_puntaje(0.6, None, None)
     distinto = calcular_puntaje(0.6, 0.0, 0.0)
@@ -314,7 +314,7 @@ def test_los_estudiantes_se_ordenan_por_puntaje(paciente, falsa_busqueda):
     sin_datos = crear_estudiante(3, comuna="Por definir", disponibilidad=None)
     r = paciente.post("/api/busqueda", json={"texto": "quiero limpiarme los dientes"}).json()
     assert [e["id"] for e in r["estudiantes"]] == [ideal, sin_datos, lejos]
-    assert [e["puntaje"] for e in r["estudiantes"]] == [80, 55, 42]
+    assert [e["puntaje"] for e in r["estudiantes"]] == [80, 70, 51]
     assert "Atiende en tu comuna" in r["estudiantes"][0]["motivos"]
 
 

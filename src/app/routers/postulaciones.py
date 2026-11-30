@@ -237,6 +237,10 @@ def cancelar_postulacion(
     p.estado = "Cancelada"
     p.fecha_respuesta = ahora()
     recalcular_estado_solicitud(p.solicitud)
+    # Una atención propuesta o acordada de esta conversación ya no tiene sentido.
+    db.query(models.Cita).filter(
+        models.Cita.postulacion_id == p.id, models.Cita.estado.in_(("Propuesta", "Aceptada"))
+    ).update({"estado": "Cancelada"}, synchronize_session=False)
     db.commit()
     return postulacion_out(_visible(db, p.id, usuario), usuario)
 
@@ -256,6 +260,10 @@ def completar_tratamiento(
 
     # La tabla del equipo queda en 'Asignado'; la fecha de término vive en solicitud_detalle.
     asegurar_detalle(p.solicitud).completada_en = ahora()
+    # Las atenciones aceptadas de esta conversación quedan como realizadas.
+    db.query(models.Cita).filter(
+        models.Cita.postulacion_id == p.id, models.Cita.estado == "Aceptada"
+    ).update({"estado": "Realizada"}, synchronize_session=False)
     r = p.requerimiento
     if r is not None and r.estado == "Abierto":
         r.cantidad_completada = min(r.cantidad_completada + 1, r.cantidad_requerida)

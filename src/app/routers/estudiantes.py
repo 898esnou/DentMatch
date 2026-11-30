@@ -19,7 +19,9 @@ from app import models
 from app.auth import require_rol
 from app.catalogos import AREAS
 from app.database import get_db
-from app.matching import calcular_puntaje, motivos_de_coincidencia, puntaje_disponibilidad, puntaje_ubicacion
+from app.matching import (
+    calcular_puntaje, explicar_desajuste_disponibilidad, motivos_de_coincidencia, puntaje_disponibilidad, puntaje_ubicacion,
+)
 from app.sanciones import cuenta_activa
 from app.schemas_dominio import EstudianteOut, RequerimientoResumen
 from app.utils import ESCAPE_LIKE, nombre_corto, patron_contiene
@@ -128,6 +130,8 @@ def ordenar_por_coincidencia(estudiantes: List[EstudianteOut], solicitud: models
         horario = puntaje_disponibilidad(solicitud.disponibilidad, e.disponibilidad)
         e.puntaje = calcular_puntaje(1.0 if busca_el_area else 0.0, ubicacion, horario)
         e.motivos = motivos_de_coincidencia(AREAS.get(solicitud.area) if busca_el_area else None, ubicacion, horario)
+        desajuste = explicar_desajuste_disponibilidad(solicitud.disponibilidad, e.disponibilidad)
+        e.desajustes = [desajuste] if desajuste else []
     estudiantes.sort(key=lambda e: (-e.puntaje, -e.id))
 
 

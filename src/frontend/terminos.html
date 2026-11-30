@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Términos y política de datos · DentMatch</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet" />
+
+  <link rel="stylesheet" href="/static/css/tokens.css" />
+  <link rel="stylesheet" href="/static/css/components.css" />
+  <link rel="stylesheet" href="/static/css/terminos.css" />
+</head>
+<body>
+  <header class="terminos__barra">
+    <a class="terminos__marca" href="/">
+      <img src="/static/img/logo-dentmatch.png" alt="" />
+      <strong>DentMatch</strong>
+    </a>
+    <button type="button" class="terminos__volver" onclick="history.length > 1 ? history.back() : location.assign('/')">
+      <span class="material-symbols-rounded">arrow_back</span> Volver
+    </button>
+  </header>
+
+  <main class="terminos">
+    <h1>Términos y política de datos</h1>
+    <p class="terminos__version">Versión 2026-11 · Se aplica a pacientes y estudiantes</p>
+
+    <nav class="terminos__indice" aria-label="Contenido">
+      <a href="#que-es">Qué es DentMatch</a>
+      <a href="#pacientes">Si eres paciente</a>
+      <a href="#estudiantes">Si eres estudiante</a>
+      <a href="#ia">Uso de inteligencia artificial</a>
+      <a href="#datos">Tus datos</a>
+      <a href="#derechos">Tus derechos</a>
+      <a href="#conducta">Conducta y moderación</a>
+    </nav>
+
+    <section id="que-es">
+      <h2>Qué es DentMatch</h2>
+      <p>
+        DentMatch es un proyecto académico (Capstone, Duoc UC) que ayuda a estudiantes de Odontología a encontrar pacientes para sus
+        prácticas clínicas, y a personas que buscan atención dental de bajo costo a encontrar estudiantes. DentMatch
+        <strong>no entrega atención de salud</strong> ni garantiza resultados: solo conecta a las personas.
+      </p>
+      <ul>
+        <li>Para crear una cuenta debes ser <strong>mayor de 18 años</strong>.</li>
+        <li>Esta página se aplica a todos los usuarios. Las secciones marcadas con “Paciente” o “Estudiante” se aplican solo a ese rol.</li>
+      </ul>
+    </section>
+
+    <section id="pacientes">
+      <h2><span class="terminos__rol terminos__rol--paciente">Paciente</span> Si eres paciente</h2>
+      <ul>
+        <li>La atención la realizan <strong>estudiantes de 4.º año o superior, con supervisión docente</strong>. No reemplaza una consulta de urgencia.</li>
+        <li>Si tienes dolor intenso, hinchazón en la cara, fiebre o dificultad para respirar, acude de inmediato a un servicio de urgencia.</li>
+        <li>La búsqueda de DentMatch relaciona tus palabras con procedimientos. <strong>No es un diagnóstico</strong> y puede equivocarse.</li>
+        <li>Lo que describes en tu solicitud puede incluir información de salud. Cuéntanos solo lo necesario.</li>
+        <li>Debes avisar si no podrás asistir a una atención acordada.</li>
+      </ul>
+    </section>
+
+    <section id="estudiantes">
+      <h2><span class="terminos__rol terminos__rol--estudiante">Estudiante</span> Si eres estudiante</h2>
+      <ul>
+        <li>Debes estar cursando <strong>4.º año o superior</strong> y subir un certificado de alumno regular <strong>verdadero</strong>. Un administrador lo revisa antes de activar tu perfil.</li>
+        <li>Solo atiendes pacientes bajo la <strong>supervisión de tu tutor clínico</strong>, según las normas de tu institución.</li>
+        <li>Tu perfil (nombre, universidad, año, comuna de atención y disponibilidad) es visible para los pacientes una vez verificado.</li>
+        <li>Los requerimientos que publicas deben corresponder a procedimientos que realmente necesitas realizar.</li>
+        <li>Debes cumplir las atenciones que acuerdes o avisar con anticipación.</li>
+      </ul>
+    </section>
+
+    <section id="ia">
+      <h2>Uso de inteligencia artificial</h2>
+      <p>DentMatch usa IA (modelos <strong>Gemini</strong>, de Google) en dos lugares:</p>
+      <ul>
+        <li><strong>Búsqueda con IA (pacientes):</strong> el texto que escribes se envía a Gemini para convertirlo en un código numérico y compararlo con los procedimientos del catálogo.</li>
+        <li><strong>Moderación del chat (pacientes y estudiantes):</strong> cada mensaje se revisa antes de enviarse. Primero con reglas propias; si no detectan nada, el mensaje y los últimos mensajes de la conversación se envían a Gemini para clasificarlo como normal, ofensivo, acoso o fuera de tema.</li>
+      </ul>
+      <h3>Cómo protegemos lo que se envía</h3>
+      <ul>
+        <li>Antes de enviar un texto a Gemini, DentMatch oculta automáticamente RUT, teléfonos, correos, direcciones, enlaces y nombres que detecte.</li>
+        <li>No se envían tu correo, tu RUT ni tu perfil. Los mensajes cortos de coordinación (por ejemplo, proponer una hora) no se envían a la IA.</li>
+        <li>Este filtro <strong>reduce el riesgo, pero no es perfecto</strong>: un dato escrito de forma poco común podría no detectarse. Por eso te pedimos no escribir datos que te identifiquen.</li>
+      </ul>
+      <h3>Lo que debes saber</h3>
+      <ul>
+        <li>Hoy DentMatch usa el <strong>plan gratuito</strong> de la API de Gemini. En ese plan, Google puede usar el contenido enviado para mejorar sus productos y personas autorizadas pueden revisarlo, según las condiciones de Google.</li>
+        <li>Los textos se procesan en servidores de Google ubicados <strong>fuera de Chile</strong> (transferencia internacional de datos).</li>
+        <li>La IA <strong>solo clasifica</strong>. Un mensaje bloqueado suma una advertencia; con tres advertencias en 30 días la cuenta se suspende. Si crees que una decisión fue un error, puedes pedir que un administrador la revise.</li>
+        <li>Si no quieres usar la búsqueda con IA, puedes publicar tu solicitud directamente.</li>
+      </ul>
+    </section>
+
+    <section id="datos">
+      <h2>Tus datos</h2>
+      <h3>Qué datos tratamos y para qué</h3>
+      <ul>
+        <li><strong>Cuenta:</strong> nombre, RUT o documento, correo y contraseña (guardada cifrada). Sirven para identificarte y evitar cuentas duplicadas.</li>
+        <li><strong>Perfil:</strong> comuna, disponibilidad y, en estudiantes, universidad, año de carrera y certificado de alumno regular (guardado en un almacenamiento privado, visible solo para administradores).</li>
+        <li><strong>Solicitudes:</strong> lo que el paciente describe de su necesidad dental. <strong>Pueden ser datos de salud, que son datos sensibles</strong>; los tratamos solo con tu consentimiento expreso y para conectarte con estudiantes.</li>
+        <li><strong>Mensajes del chat:</strong> se guardan para que ambas partes coordinen. El historial se elimina 30 días después de cerrada la conversación.</li>
+        <li><strong>Moderación:</strong> los mensajes bloqueados y los reportes se guardan para que un administrador pueda revisarlos.</li>
+        <li><strong>Atenciones acordadas:</strong> la fecha, hora y lugar que estudiante y paciente acuerdan en el chat, y las inasistencias que se informen, con la explicación opcional del paciente.</li>
+      </ul>
+      <h3>Quién puede verlos</h3>
+      <ul>
+        <li>La otra persona de la conversación ve lo que escribes en el chat y la información de tu perfil necesaria para coordinar.</li>
+        <li>Los administradores acceden solo a lo necesario para verificar estudiantes y moderar.</li>
+        <li>Proveedores que alojan el sistema: <strong>Vercel</strong> (servidor), <strong>Supabase</strong> (base de datos y archivos) y <strong>Google</strong> (Gemini, solo el texto descrito arriba). No vendemos ni compartimos tus datos con otros fines.</li>
+      </ul>
+      <h3>Recomendaciones para ti</h3>
+      <ul>
+        <li>Describe síntomas, no tu identidad. No escribas diagnósticos, enfermedades o medicamentos que no sean necesarios.</li>
+        <li>No compartas por el chat contraseñas, datos bancarios ni documentos de identidad.</li>
+        <li>Si algo te incomoda, usa el botón «Reportar».</li>
+      </ul>
+    </section>
+
+    <section id="derechos">
+      <h2>Tus derechos</h2>
+      <p>
+        Según la normativa chilena de protección de datos personales (Ley 19.628, y la Ley 21.719 que la reemplazará cuando entre en vigencia),
+        puedes pedir <strong>acceso, rectificación, supresión, oposición, portabilidad y bloqueo</strong> de tus datos, y
+        retirar tu consentimiento cuando quieras. Es gratuito.
+      </p>
+      <p>
+        Para ejercerlos escribe al equipo de DentMatch a
+        <span class="terminos__contacto">[correo de contacto del equipo: por definir antes de la entrega]</span>
+        indicando tu nombre y el correo de tu cuenta. Si crees que no respetamos tus derechos, puedes reclamar ante la autoridad de protección de datos personales.
+      </p>
+    </section>
+
+    <section id="conducta">
+      <h2>Conducta y moderación</h2>
+      <ul>
+        <li>El chat es solo para coordinar la atención. No se permiten insultos, amenazas, acoso, publicidad ni conversaciones ajenas a la atención dental.</li>
+        <li>Los mensajes que incumplan estas normas se bloquean. A la tercera advertencia en 30 días la cuenta se suspende.</li>
+        <li>
+          <strong>Atenciones acordadas:</strong> el estudiante propone día, hora y lugar y el paciente debe aceptar. Se puede cancelar sin consecuencias
+          hasta <strong>1 hora antes</strong>. Si el paciente cancela con menos de 1 hora o no asiste, el estudiante pierde la oportunidad de atender a otra persona:
+          se registra una inasistencia, el paciente puede explicar lo ocurrido (es opcional) y un administrador decide si se aplica un strike. Un strike queda
+          registrado y no suspende la cuenta por sí solo.
+        </li>
+        <li>Puedes bloquear, archivar o reportar una conversación. Un administrador revisa los reportes y puede descartar, suspender o banear.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Limitaciones y cambios</h2>
+      <p>
+        DentMatch es un proyecto académico y se ofrece tal como está, sin garantía de disponibilidad. Si estos términos cambian de forma importante,
+        te lo informaremos y la versión nueva tendrá otra fecha.
+      </p>
+    </section>
+  </main>
+</body>
+</html>

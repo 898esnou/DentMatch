@@ -78,7 +78,7 @@ def crear_sesion(client, rol, correo, rut, nombre, verificado=True, **extra):
     los tests del flujo normal no tengan que repetir la verificación; usa verificado=False
     para probar al estudiante nuevo.
     """
-    datos = {"nombre_completo": nombre, "rut": rut, "correo": correo, "contrasena": "123456", "rol": rol}
+    datos = {"nombre_completo": nombre, "rut": rut, "correo": correo, "contrasena": "123456", "rol": rol, "acepta_terminos": "true"}
     if rol == "estudiante":
         datos.update({"universidad": "Universidad de Chile", "ano_carrera": 5})
     datos.update(extra)

@@ -23,6 +23,7 @@ from app.sanciones import verificar_cuenta
 
 router = APIRouter(prefix="/api", tags=["auth"])
 
+VERSION_TERMINOS = "2026-11"          # versión de los términos que se aceptan al registrarse (ver terminos.html)
 ANO_MINIMO_ESTUDIANTE = 4          # solo estudiantes de 4° año o superior atienden pacientes
 _VALIDADOR_CORREO = TypeAdapter(EmailStr)
 
@@ -52,6 +53,7 @@ def registrar_usuario(
     rol: str = Form(...),
     universidad: Optional[str] = Form(None, max_length=150),
     ano_carrera: Optional[int] = Form(None, ge=1, le=10),
+    acepta_terminos: bool = Form(False),
     db: Session = Depends(get_db),
 ):
     # El rol admin NO se puede crear desde el registro público (ver scripts/crear_admin.py).
@@ -81,6 +83,14 @@ def registrar_usuario(
             detail="Los estudiantes deben estar cursando 4to año o superior",
         )
 
+    # Consentimiento expreso: términos, política de datos y uso de IA (ver frontend/terminos.html).
+    # Se valida al final para que los demás errores del formulario se informen primero.
+    if not acepta_terminos:
+        raise HTTPException(
+            status_code=400,
+            detail="Debes aceptar los términos y la política de datos, y declarar que eres mayor de 18 años, para crear tu cuenta",
+        )
+
     nuevo_usuario = models.Usuario(
         nombre_completo=nombre_completo,
         rut=rut,
@@ -90,6 +100,7 @@ def registrar_usuario(
     )
     db.add(nuevo_usuario)
     db.flush()  # asigna el id sin confirmar: usuario y perfil se guardan juntos o no se guarda nada
+    db.add(models.AceptacionTerminos(usuario_id=nuevo_usuario.id, version=VERSION_TERMINOS))
 
     if rol == "estudiante":
         # El estudiante entra "No verificado" y verifica su perfil desde el portal

@@ -3,6 +3,8 @@
     "id": "extraccion",
     "nombre_profesional": "Exodoncia",
     "area": "cirugia",
+    "nombre_simple": "Sacar una muela o un diente",
+    "descripcion": "Se saca un diente o muela que ya no se puede arreglar o que molesta mucho.",
     "frases": [
       "Exodoncia",
       "Extracción dental",
@@ -44,6 +46,8 @@
     "id": "limpieza",
     "nombre_profesional": "Profilaxis dental",
     "area": "prevencion",
+    "nombre_simple": "Limpieza dental",
+    "descripcion": "Limpieza profesional para sacar el sarro y cuidar las encías.",
     "frases": [
       "Profilaxis dental",
       "Limpieza dental",
@@ -84,6 +88,8 @@
     "id": "restauracion",
     "nombre_profesional": "Restauración con resina",
     "area": "operatoria",
+    "nombre_simple": "Arreglar una caries",
+    "descripcion": "Se arregla un diente con caries o quebrado, rellenándolo con resina.",
     "frases": [
       "Restauración con resina",
       "Obturación dental",
@@ -124,6 +130,8 @@
     "id": "protesis",
     "nombre_profesional": "Prótesis removible",
     "area": "rehabilitacion",
+    "nombre_simple": "Dientes postizos removibles",
+    "descripcion": "Se reemplazan dientes que faltan con una pieza que se puede sacar y poner.",
     "frases": [
       "Prótesis removible",
       "Prótesis dental",
@@ -157,6 +165,8 @@
     "id": "evaluacion",
     "nombre_profesional": "Evaluación dental general",
     "area": "diagnostico",
+    "nombre_simple": "Revisión general",
+    "descripcion": "Una revisión de toda la boca para saber qué necesitas.",
     "frases": [
       "Evaluación dental",
       "Control dental",
@@ -190,6 +200,131 @@
       "Quiero un chequeo completo de la boca",
       "Me da miedo que tenga algo malo en los dientes y quiero que me revisen",
       "Me arde un diente con el frío y no sé qué es"
+    ]
+  },
+  {
+    "id": "endodoncia",
+    "nombre_profesional": "Endodoncia (tratamiento de conducto)",
+    "area": "endodoncia",
+    "nombre_simple": "Tratamiento de conducto",
+    "descripcion": "Se limpia el nervio de un diente con dolor fuerte o infección para poder conservarlo.",
+    "frases": [
+      "Endodoncia",
+      "Tratamiento de conducto",
+      "Tratamiento de conductos radiculares",
+      "Pulpectomía",
+      "Desvitalización de un diente",
+      "Retratamiento endodóntico",
+
+      "Necesito un tratamiento de conducto",
+      "Me dijeron que necesito un tratamiento de conducto",
+      "Quiero hacerme un tratamiento de conducto",
+      "Me dijeron que necesito endodoncia",
+      "Me tienen que matar el nervio de una muela",
+      "Necesito que me maten el nervio",
+      "Me tienen que sacar el nervio del diente",
+      "Quiero salvar mi muela sin sacarla",
+
+      "Me duele mucho una muela y no me deja dormir",
+      "Tengo un dolor de muela que se va a la oreja y a la cabeza",
+      "Me duele una muela de noche y no se me pasa con nada",
+      "Me duele una muela con lo frío o lo caliente y el dolor se queda un buen rato",
+      "Me late una muela",
+      "Tengo una muela que me palpita de dolor",
+      "Tengo la cara hinchada por una muela",
+      "Tengo un flemón en la encía por una muela",
+      "Se me infectó una muela",
+      "Tengo un absceso en una muela",
+      "Me salió un granito en la encía cerca de una muela",
+      "Me duele al masticar una muela y la siento sensible",
+
+      "Tengo una caries muy profunda que llegó al nervio",
+      "Se me quebró una muela con caries grande y ahora me duele harto",
+      "Me pegué un golpe en un diente y ahora está oscuro",
+      "Un diente se me puso gris o oscuro",
+      "Tengo un diente muerto",
+      "Me duele harto una muela y no quiero sacarla, quiero salvarla",
+      "El dentista me dijo que mi muela tiene el nervio comprometido"
+    ]
+  },
+  {
+    "id": "periodoncia",
+    "nombre_profesional": "Tratamiento periodontal",
+    "area": "periodoncia",
+    "nombre_simple": "Tratamiento de encías",
+    "descripcion": "Se tratan encías inflamadas, que sangran o se retiran, para que los dientes no se muevan.",
+    "frases": [
+      "Periodoncia",
+      "Tratamiento periodontal",
+      "Raspado y alisado radicular",
+      "Curetaje de encías",
+      "Tratamiento de la enfermedad de las encías",
+      "Gingivitis",
+      "Periodontitis",
+      "Limpieza profunda de encías",
+
+      "Me sangran mucho las encías y se me están retirando",
+      "Tengo las encías retraídas",
+      "Se me ven más largos los dientes porque las encías bajaron",
+      "Se me están cayendo las encías",
+      "Tengo las encías sensibles y se me retiran",
+      "Tengo bolsas en las encías",
+
+      "Tengo los dientes flojos por las encías",
+      "Se me mueven los dientes y tengo las encías mal",
+      "Tengo piorrea",
+      "Me dijeron que tengo piorrea",
+      "Me dijeron que tengo gingivitis",
+      "Me dijeron que tengo periodontitis",
+      "Tengo enfermedad de las encías",
+
+      "Tengo las encías hinchadas, rojas y me sangran siempre",
+      "Tengo las encías muy inflamadas desde hace meses",
+      "Me sangra la encía todos los días aunque me limpie los dientes",
+      "Tengo pus en las encías",
+      "Me duelen las encías al masticar",
+      "Me huele mal la boca y las encías están inflamadas",
+      "Mi dentista me dijo que necesito una limpieza profunda de encías",
+      "Necesito un raspado de encías",
+      "Se me hizo un espacio entre el diente y la encía",
+      "Quiero tratarme las encías"
+    ]
+  },
+  {
+    "id": "corona",
+    "nombre_profesional": "Corona dental",
+    "area": "rehabilitacion",
+    "nombre_simple": "Corona o funda dental",
+    "descripcion": "Se cubre con una funda un diente muy dañado o ya tratado, para protegerlo.",
+    "frases": [
+      "Corona dental",
+      "Funda dental",
+      "Corona de porcelana",
+      "Corona metal porcelana",
+      "Puente dental fijo",
+      "Prótesis fija",
+
+      "Necesito una corona",
+      "Me dijeron que necesito una corona en una muela",
+      "Quiero ponerme una funda en un diente",
+      "Quiero poner una corona de porcelana",
+      "Se me soltó la corona",
+      "Se me salió la funda de un diente",
+      "Se me cayó una corona",
+
+      "Se me quebró una muela y necesito una corona",
+      "Tengo una muela muy gastada y necesito una funda",
+      "Me hicieron un tratamiento de conducto y ahora necesito una corona",
+      "Se me quebró un diente y quiero taparlo con una funda",
+      "Mi diente está muy roto y la resina no alcanza",
+      "Tengo una muela con una restauración enorme que se sigue quebrando",
+      "Necesito proteger una muela que quedó débil",
+      "Tengo un diente muy deteriorado que ya no aguanta un arreglo",
+
+      "Quiero un puente porque me falta un diente y no quiero removible",
+      "Me falta un diente y quiero algo fijo",
+      "Necesito una prótesis fija",
+      "Quiero reponer un diente con algo que no se saque"
     ]
   }
 ]

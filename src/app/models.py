@@ -7,9 +7,8 @@ Tablas de este backend (se crean solas al arrancar con create_all, que nunca alt
 tabla que ya existe; un cambio de columnas necesita un script en migraciones/):
 - perfiles y estudiante:  perfil_paciente, verificaciones_estudiante, ramos_estudiante, requerimientos
 - solicitudes y vínculo:  solicitud_detalle, postulaciones
-  (no hay agenda de citas: fecha y hora se coordinan por el chat. La tabla antigua "citas"
-  puede seguir en Supabase, pero ya no la usa nadie; si se borra una postulación, la
-  base elimina sus filas sola por el ON DELETE CASCADE)
+  citas: la atención que estudiante y paciente acuerdan en el chat (fecha, hora y lugar). Reutiliza la tabla
+  antigua "citas" de Supabase; necesita la migración 006 para aceptar los estados nuevos
 - chat y moderación:      mensajes, advertencias, reportes, estado_cuenta, avisos_usuario,
                           cierres_moderacion, conversaciones_archivadas, bloqueos_chat
 - búsqueda semántica:     retroalimentacion_busqueda
@@ -22,9 +21,9 @@ from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from app.catalogos import (
-    CATEGORIAS_MODERACION, DECISIONES_REPORTE, ESTADOS_CERTIFICADO,
-    ESTADOS_CUENTA, ESTADOS_POSTULACION, ESTADOS_REPORTE, ESTADOS_REQUERIMIENTO,
-    ESTADOS_VERIFICACION, ORIGENES_REPORTE, sql_in,
+    CATEGORIAS_MODERACION, DECISIONES_INASISTENCIA, DECISIONES_REPORTE, ESTADOS_CERTIFICADO,
+    ESTADOS_CITA_EN_BASE, ESTADOS_CUENTA, ESTADOS_POSTULACION, ESTADOS_REPORTE, ESTADOS_REQUERIMIENTO,
+    ESTADOS_VERIFICACION, ORIGENES_REPORTE, TIPOS_INASISTENCIA, sql_in,
 )
 from app.database import Base
 
@@ -322,6 +321,9 @@ class Postulacion(Base):
     estudiante = relationship("Usuario")
     requerimiento = relationship("Requerimiento")
     mensajes = relationship("Mensaje", back_populates="postulacion", cascade="all, delete-orphan")
+    citas = relationship(
+        "Cita", cascade="all, delete-orphan", passive_deletes=True, order_by="Cita.id.desc()", back_populates="postulacion"
+    )
     cierre_moderacion = relationship(
         "CierreModeracion", uselist=False, cascade="all, delete-orphan", passive_deletes=True
     )
@@ -331,6 +333,71 @@ class Postulacion(Base):
     bloqueo_chat = relationship(
         "BloqueoChat", uselist=False, cascade="all, delete-orphan", passive_deletes=True
     )
+
+
+class Cita(Base):
+    """
+    Atención acordada en el chat. La propone el estudiante (fecha, hora, lugar y una nota) y la acepta el paciente.
+    Estados: Propuesta -> Aceptada | Rechazada | Retirada; Aceptada -> Cancelada (por el estudiante),
+    Cancelada paciente, Realizada o No asistió. `notas` guarda la descripción corta.
+    Las horas se guardan como hora de la pared de Chile (ver servicios.ahora_chile).
+    """
+    __tablename__ = "citas"
+
+    id = Column(Integer, primary_key=True, index=True)
+    postulacion_id = Column(
+        Integer, ForeignKey("postulaciones.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    fecha_hora = Column(TIMESTAMP, nullable=False)
+    lugar = Column(String(200))
+    notas = Column(Text)
+    estado = Column(String(20), nullable=False, default="Propuesta")
+    fecha_creacion = Column(TIMESTAMP, server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint(f"estado IN ({sql_in(ESTADOS_CITA_EN_BASE)})", name="chk_estado_cita"),
+    )
+
+    postulacion = relationship("Postulacion", back_populates="citas")
+    inasistencia = relationship(
+        "Inasistencia", uselist=False, cascade="all, delete-orphan", passive_deletes=True, back_populates="cita"
+    )
+
+
+class Inasistencia(Base):
+    """
+    El paciente canceló con menos de 1 hora de aviso o no llegó a la atención acordada. El paciente puede
+    explicar lo ocurrido (opcional) y un administrador decide si cuenta como strike o se descarta.
+    """
+    __tablename__ = "inasistencias"
+
+    id = Column(Integer, primary_key=True, index=True)
+    cita_id = Column(Integer, ForeignKey("citas.id", ondelete="CASCADE"), nullable=False, unique=True)
+    postulacion_id = Column(Integer, ForeignKey("postulaciones.id", ondelete="SET NULL"))
+    estudiante_id = Column(Integer, ForeignKey("usuarios.id", ondelete="CASCADE"), nullable=False)
+    paciente_id = Column(Integer, ForeignKey("usuarios.id", ondelete="CASCADE"), nullable=False, index=True)
+    tipo = Column(String(20), nullable=False)
+    nota_estudiante = Column(Text)
+    explicacion_paciente = Column(Text)
+    explicada_en = Column(TIMESTAMP)
+    estado = Column(String(15), nullable=False, default="Pendiente", index=True)
+    decision = Column(String(10))
+    nota_admin = Column(Text)
+    resuelto_por = Column(Integer, ForeignKey("usuarios.id", ondelete="SET NULL"))
+    fecha_creacion = Column(TIMESTAMP, nullable=False)
+    fecha_resolucion = Column(TIMESTAMP)
+
+    __table_args__ = (
+        CheckConstraint(f"tipo IN ({sql_in(TIPOS_INASISTENCIA)})", name="chk_tipo_inasistencia"),
+        CheckConstraint(f"estado IN ({sql_in(ESTADOS_REPORTE)})", name="chk_estado_inasistencia"),
+        CheckConstraint(
+            f"decision IS NULL OR decision IN ({sql_in(DECISIONES_INASISTENCIA)})", name="chk_decision_inasistencia"
+        ),
+    )
+
+    cita = relationship("Cita", back_populates="inasistencia")
+    paciente = relationship("Usuario", foreign_keys=[paciente_id])
+    estudiante = relationship("Usuario", foreign_keys=[estudiante_id])
 
 
 class Mensaje(Base):
@@ -448,6 +515,16 @@ class Reporte(Base):
 
     reportado = relationship("Usuario", foreign_keys=[reportado_id])
     reportante = relationship("Usuario", foreign_keys=[reportante_id])
+
+
+class AceptacionTerminos(Base):
+    """Constancia de que una persona aceptó los términos y la política de datos (con la versión que leyó)."""
+    __tablename__ = "aceptaciones_terminos"
+
+    id = Column(Integer, primary_key=True, index=True)
+    usuario_id = Column(Integer, ForeignKey("usuarios.id", ondelete="CASCADE"), nullable=False, index=True)
+    version = Column(String(20), nullable=False)
+    fecha = Column(TIMESTAMP, nullable=False, server_default=func.now())
 
 
 class AvisoUsuario(Base):

@@ -124,18 +124,22 @@ function llenarSelectorSolicitud(seleccionarId) {
 
 // Porcentaje de coincidencia (viene cuando hay una solicitud activa o en los resultados de "Haz tu consulta").
 // El color y la frase acompañan al número, para que no dependa solo del color.
+// Cuatro tramos: hasta 20 % naranja, hasta 50 % amarillo, hasta 70 % verde lima y hasta 100 % verde.
 function nivelAfinidad(puntaje) {
-  if (puntaje >= 75) return { clase: "alta", frase: "Muy buena coincidencia" };
-  if (puntaje >= 50) return { clase: "media", frase: "Buena coincidencia" };
-  return { clase: "baja", frase: "Coincidencia parcial" };
+  if (puntaje <= 20) return { clase: "naranja", frase: "Coincidencia baja" };
+  if (puntaje <= 50) return { clase: "amarillo", frase: "Coincidencia parcial" };
+  if (puntaje <= 70) return { clase: "lima", frase: "Buena coincidencia" };
+  return { clase: "verde", frase: "Muy buena coincidencia" };
 }
 
 function bloqueAfinidad(e) {
   if (e.puntaje === undefined || e.puntaje === null) return "";
   const puntaje = Math.max(0, Math.min(100, Number(e.puntaje) || 0));
   const nivel = nivelAfinidad(puntaje);
+  // Lo que coincide va primero; lo que no coincide (la disponibilidad) va al final, con otro icono.
   const motivos = (e.motivos || [])
     .map((m) => `<li><span class="material-symbols-rounded">check_circle</span>${esc(m)}</li>`)
+    .concat((e.desajustes || []).map((m) => `<li class="no"><span class="material-symbols-rounded">cancel</span>${esc(m)}</li>`))
     .join("");
   return `<div class="afinidad afinidad--${nivel.clase}" title="Calculado según el procedimiento, la comuna y el horario">
       <div class="afinidad__anillo" style="--pct:${puntaje}"><strong>${puntaje}%</strong></div>
@@ -278,6 +282,7 @@ document.addEventListener("click", (evento) => {
 let consultaActual = null;
 let consultaTexto = "";      // texto con el que se hizo la consulta (para pedir más páginas)
 let opinionEnviada = false;  // una opinión por consulta
+let consultaProcedimiento = null; // procedimiento que el paciente eligió en una tarjeta (si lo hizo)
 const estudiantesDeConsulta = () => (consultaActual ? consultaActual.estudiantes : []);
 
 // Qué tan parecido es lo escrito al procedimiento (no es un diagnóstico ni una probabilidad).
@@ -353,6 +358,26 @@ function botonPublicar(etiqueta, principal) {
   </div>`;
 }
 
+// Tarjetas de elección: aparecen solo cuando la búsqueda no está segura. Un toque y se afina el resultado.
+function bloquePreguntas(consulta) {
+  const preguntas = consulta.preguntas || [];
+  if (!preguntas.length) return "";
+  const titulo = consulta.procedimientos.length ? "¿Cuál se parece más a lo tuyo? Elige una para afinar los resultados" : "¿Se parece a alguna de estas? Elige una";
+  const tarjetas = preguntas.map((p) => `
+    <button type="button" class="pregunta" data-accion="elegir-procedimiento" data-id="${esc(p.id)}">
+      <strong>${esc(p.nombre)}</strong>
+      <small>${esc(p.descripcion)}</small>
+    </button>`).join("");
+  return `<div class="preguntas"><p class="preguntas__titulo">${titulo}</p><div class="preguntas__lista">${tarjetas}</div></div>`;
+}
+
+// Aviso discreto cuando se quitó algún dato personal del texto antes de enviarlo a la IA.
+function bloqueDatosOcultos(consulta) {
+  if (!consulta.datos_ocultados) return "";
+  return `<p class="consulta__datos-ocultos"><span class="material-symbols-rounded">shield</span>
+    Ocultamos datos personales de tu texto antes de analizarlo.</p>`;
+}
+
 // Tarjeta vacía con icono, título corto y una línea de apoyo.
 function estadoVacio(icono, titulo, detalle) {
   return `<div class="consulta__vacio">
@@ -370,12 +395,14 @@ function pintarConsulta() {
   }
   const { procedimientos, estudiantes: lista } = consultaActual;
   const urgencia = bloqueUrgencia(consultaActual);
+  const ocultos = bloqueDatosOcultos(consultaActual);
 
   // Caso 1: no se reconoció ningún procedimiento.
   if (!procedimientos.length) {
-    caja.innerHTML = `${urgencia}<div class="consulta">
+    caja.innerHTML = `${urgencia}<div class="consulta">${ocultos}
       ${estadoVacio("search_off", "No encontramos algo parecido",
         esc(consultaActual.mensaje || "Prueba con otras palabras o publica tu solicitud para que los estudiantes interesados puedan postular."))}
+      ${bloquePreguntas(consultaActual)}
       ${botonPublicar("Publicar mi solicitud con este texto", true)}
       ${bloqueOpinion()}
     </div>`;
@@ -394,13 +421,15 @@ function pintarConsulta() {
         <p>Relacionamos tus palabras con procedimientos. No es un diagnóstico, solo una sugerencia: si no es lo que buscabas, prueba con otras palabras.</p>
       </details>
     </div>
-    <div class="consulta__procs">${procedimientos.map(tarjetaProcedimiento).join("")}</div>
+    ${(consultaActual.preguntas || []).length
+      ? bloquePreguntas(consultaActual)   // la búsqueda no está segura: se pregunta en vez de mostrar las mismas opciones dos veces
+      : `<div class="consulta__procs">${procedimientos.map(tarjetaProcedimiento).join("")}</div>`}
     ${mensaje}`;
 
   // Caso 2: hay procedimientos, pero ningún estudiante busca pacientes para ellos -> invitar a publicar.
   if (!lista.length) {
     const nombres = procedimientos.map((p) => p.nombre).join(", ");
-    caja.innerHTML = `${urgencia}<div class="consulta">${encabezado}
+    caja.innerHTML = `${urgencia}<div class="consulta">${ocultos}${encabezado}
       ${estadoVacio("person_search", "Aún no hay estudiantes para esto",
         `Nadie busca pacientes de <strong>${esc(nombres)}</strong> por ahora. Publica tu solicitud y los estudiantes interesados postularán a ella.`)}
       ${botonPublicar(`Publicar mi solicitud de ${esc(procedimientos[0].nombre)}`, true)}
@@ -410,7 +439,7 @@ function pintarConsulta() {
   }
 
   // Caso 3: hay estudiantes -> tarjetas ordenadas por coincidencia, y la opción de publicar como alternativa.
-  caja.innerHTML = `${urgencia}<div class="consulta">${encabezado}
+  caja.innerHTML = `${urgencia}<div class="consulta">${ocultos}${encabezado}
     <h3 class="consulta__subtitulo"><span class="material-symbols-rounded">groups</span> Estudiantes recomendados</h3>
     ${lista.map(tarjetaEstudiante).join("")}
     ${bloqueMas(consultaActual)}
@@ -443,6 +472,7 @@ document.getElementById("consulta-form").addEventListener("submit", async (event
     if (!r.ok) return mostrarAviso(textoDeError(r), true);
     consultaActual = r.data;
     consultaTexto = texto;
+    consultaProcedimiento = null;
     opinionEnviada = false;
     pintarConsulta();
   } catch (error) {
@@ -461,6 +491,7 @@ async function cargarMasResultados(boton) {
     const r = await apiJson("/api/busqueda", "POST", {
       texto: consultaTexto,
       solicitud_id: activa ? activa.id : undefined,
+      procedimiento_id: consultaProcedimiento || undefined,
       pagina: consultaActual.pagina + 1,
     });
     if (!r.ok) return mostrarAviso(textoDeError(r), true);
@@ -469,6 +500,28 @@ async function cargarMasResultados(boton) {
       ...r.data,
       estudiantes: [...consultaActual.estudiantes, ...r.data.estudiantes.filter((e) => !yaMostrados.has(e.id))],
     };
+    pintarConsulta();
+  } catch (error) {
+    mostrarAviso("No se pudo conectar con el servidor.", true);
+  } finally {
+    boton.disabled = false;
+  }
+}
+
+// El paciente eligió una tarjeta: se buscan estudiantes para ese procedimiento, sin volver a consultar a la IA.
+async function elegirProcedimiento(boton) {
+  boton.disabled = true;
+  try {
+    const activa = solicitudActiva();
+    const r = await apiJson("/api/busqueda", "POST", {
+      texto: consultaTexto,
+      solicitud_id: activa ? activa.id : undefined,
+      procedimiento_id: boton.dataset.id,
+    });
+    if (!r.ok) return mostrarAviso(textoDeError(r), true);
+    consultaActual = r.data;
+    consultaProcedimiento = boton.dataset.id;
+    opinionEnviada = false;
     pintarConsulta();
   } catch (error) {
     mostrarAviso("No se pudo conectar con el servidor.", true);
@@ -508,8 +561,16 @@ document.getElementById("consulta-resultados").addEventListener("click", (evento
   if (mas) return cargarMasResultados(mas);
   const opinion = evento.target.closest('[data-accion="opinion"]');
   if (opinion) return enviarOpinion(opinion.dataset.util === "1").catch(() => mostrarAviso("No se pudo enviar tu opinión.", true));
+  const eleccion = evento.target.closest('[data-accion="elegir-procedimiento"]');
+  if (eleccion) return elegirProcedimiento(eleccion);
   if (evento.target.closest('[data-accion="usar-consulta"]')) usarConsultaParaPublicar();
 });
+
+// Ventana "Tus datos y esta búsqueda" (botón "!").
+const dialogoDatos = document.getElementById("dialogo-datos");
+document.getElementById("abrir-aviso-datos").addEventListener("click", () => dialogoDatos.showModal());
+document.getElementById("cerrar-aviso-datos").addEventListener("click", () => dialogoDatos.close());
+dialogoDatos.addEventListener("click", (evento) => { if (evento.target === dialogoDatos) dialogoDatos.close(); }); // clic en el fondo
 
 /* ---------- 7. MIS SOLICITUDES Y CANDIDATOS ---------- */
 function botonesPostulacion(p) {

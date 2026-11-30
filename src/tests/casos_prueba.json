@@ -37,5 +37,15 @@
   {"consulta": "necesito un abogado para un divorcio", "esperado": null},
   {"consulta": "cómo estará el clima mañana", "esperado": null},
   {"consulta": "quiero arrendar un departamento en Ñuñoa", "esperado": null},
-  {"consulta": "vendo mi auto, tratar por mensaje", "esperado": null}
+  {"consulta": "vendo mi auto, tratar por mensaje", "esperado": null},
+
+  {"consulta": "me dijeron que hay que hacerme un conducto", "esperado": "endodoncia"},
+  {"consulta": "tengo una muela con dolor que me despierta en la noche y la encía hinchada", "esperado": "endodoncia"},
+  {"consulta": "creo que se me murió el nervio de un diente", "esperado": "endodoncia"},
+  {"consulta": "quiero que me hagan un conducto en una muela", "esperado": "endodoncia"},
+  {"consulta": "me sangran las encías y se me mueven los dientes", "esperado": "periodoncia"},
+  {"consulta": "tengo las encías retraídas y los dientes se ven largos", "esperado": "periodoncia"},
+  {"consulta": "el dentista dice que tengo la encía enferma y necesito limpieza profunda", "esperado": "periodoncia"},
+  {"consulta": "necesito una funda para una muela que quedó muy débil", "esperado": "corona"},
+  {"consulta": "se me salió la corona de un diente", "esperado": "corona"}
 ]

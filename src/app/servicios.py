@@ -56,3 +56,16 @@ def contar_postulaciones(db: Session, solicitud_ids: Iterable[int]) -> Dict[int,
 def ahora() -> datetime:
     """Hora actual sin zona horaria (así se guardan los TIMESTAMP)."""
     return datetime.now()
+
+
+def ahora_chile() -> datetime:
+    """
+    Hora actual de Chile, sin zona horaria. Las atenciones acordadas en el chat se escriben con la hora
+    de la pared de Chile, así que se comparan contra esta hora (el servidor de Vercel corre en UTC).
+    """
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("America/Santiago")).replace(tzinfo=None)
+    except Exception:  # sin base de zonas horarias: UTC-3 (horario de verano, el más común)
+        from datetime import timedelta
+        return datetime.utcnow() - timedelta(hours=3)

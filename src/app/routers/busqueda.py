@@ -32,9 +32,11 @@ from app.auth import require_rol
 from app.busqueda_semantica import BuscadorNoDisponible, buscar, cargar_catalogo
 from app.catalogos import AREAS
 from app.database import get_db
+from app.privacidad import anonimizar
 from app.matching import (
     POR_PAGINA,
     calcular_puntaje,
+    explicar_desajuste_disponibilidad,
     motivos_de_coincidencia,
     paginar,
     puntaje_disponibilidad,
@@ -56,6 +58,13 @@ router = APIRouter(prefix="/api/busqueda", tags=["busqueda"])
 # Volver a calibrar si se agregan procedimientos o frases.
 UMBRAL_BUSQUEDA = 0.75
 MAX_PROCEDIMIENTOS = 3
+# Desde este puntaje de similitud un procedimiento se considera "cercano": no alcanza para sugerirlo
+# como resultado, pero sirve para preguntarle al paciente si es lo que busca (tarjetas de elección).
+UMBRAL_CANDIDATOS = 0.68
+MAX_PREGUNTAS = 3
+MARGEN_AMBIGUO = 0.02          # dos procedimientos así de parejos se consideran una consulta ambigua
+PUNTAJE_MINIMO_VISIBLE = 20    # estudiantes con 20 % o menos de coincidencia no se muestran en la búsqueda
+SIMILITUD_ELEGIDA = 0.95       # cuando el paciente elige una tarjeta, se toma como una coincidencia alta
 MAX_CANDIDATOS = 200  # estudiantes que se puntúan antes de paginar
 LARGO_MINIMO_TEXTO = 4
 LARGO_MAXIMO_TEXTO = 300
@@ -80,6 +89,8 @@ class ConsultaIn(BaseModel):
     # comuna y disponibilidad al calcular el puntaje de coincidencia.
     solicitud_id: Optional[int] = None
     pagina: int = Field(1, ge=1, le=50)
+    # Procedimiento que el paciente eligió en una tarjeta de elección: no se vuelve a consultar a la IA.
+    procedimiento_id: Optional[str] = Field(None, max_length=50)
 
 
 class ProcedimientoOut(BaseModel):
@@ -89,6 +100,16 @@ class ProcedimientoOut(BaseModel):
     area_nombre: str
     coincidencia: str  # "alta" | "media" | "baja" (el puntaje numérico no sale del servidor)
     coincide_con: Optional[str] = None  # frase del catálogo que más se pareció a lo escrito
+    nombre_simple: Optional[str] = None
+    descripcion: Optional[str] = None
+
+
+class PreguntaOut(BaseModel):
+    """Tarjeta de elección: un procedimiento explicado en pocas palabras para que el paciente confirme si es lo suyo."""
+    id: str
+    nombre: str
+    descripcion: str
+    area: str
 
 
 class EstudianteCoincidenciaOut(EstudianteOut):
@@ -104,6 +125,8 @@ class BusquedaOut(BaseModel):
     pagina: int = 1
     paginas: int = 1
     total_estudiantes: int = 0
+    preguntas: List[PreguntaOut] = []   # tarjetas de elección cuando la consulta es ambigua o débil
+    datos_ocultados: bool = False       # True si se quitaron datos personales del texto antes de analizarlo
 
 
 class RetroalimentacionIn(BaseModel):
@@ -196,6 +219,10 @@ def datos_del_paciente(
     return comuna, disponibilidad
 
 
+def _lista(texto: Optional[str]) -> List[str]:
+    return [texto] if texto else []
+
+
 def clasificar_estudiantes(
     estudiantes: List[EstudianteOut],
     coincidencias: List[dict],
@@ -220,13 +247,56 @@ def clasificar_estudiantes(
         horario = puntaje_disponibilidad(disponibilidad, e.disponibilidad)
         resultado.append(
             EstudianteCoincidenciaOut(
-                **e.model_dump(exclude={"puntaje", "motivos"}),
+                **e.model_dump(exclude={"puntaje", "motivos", "desajustes"}),
                 puntaje=calcular_puntaje(procedimiento, ubicacion, horario),
                 motivos=motivos_de_coincidencia(AREAS.get(mejor_area), ubicacion, horario),
+                desajustes=_lista(explicar_desajuste_disponibilidad(disponibilidad, e.disponibilidad)),
             )
         )
     resultado.sort(key=lambda e: (-e.puntaje, -e.id))
     return resultado
+
+
+def _catalogo_por_id() -> Dict[str, dict]:
+    return {p["id"]: p for p in cargar_catalogo()[0]}
+
+
+def elegir_preguntas(resultados: List[dict], coincidencias: List[dict], catalogo: Dict[str, dict]) -> List[PreguntaOut]:
+    """Tarjetas de elección: solo cuando la búsqueda no está segura (nada supera el umbral, la mejor
+    coincidencia no es alta, o los dos primeros están casi empatados)."""
+    if not resultados:
+        return []
+    if coincidencias:
+        primero = coincidencias[0]
+        empate = (
+            len(coincidencias) > 1
+            and primero["id"] != coincidencias[1]["id"]
+            and primero["puntaje"] - coincidencias[1]["puntaje"] < MARGEN_AMBIGUO
+        )
+        if primero["coincidencia"] == "alta" and not empate:
+            return []
+    preguntas = []
+    for c in resultados:
+        datos = catalogo.get(c["id"])
+        if not datos or not datos.get("descripcion"):
+            continue
+        preguntas.append(PreguntaOut(
+            id=c["id"], nombre=datos.get("nombre_simple") or c["nombre"], descripcion=datos["descripcion"], area=c["area"],
+        ))
+        if len(preguntas) == MAX_PREGUNTAS:
+            break
+    return preguntas
+
+
+def coincidencia_elegida(procedimiento_id: str, catalogo: Dict[str, dict]) -> dict:
+    """Resultado equivalente al de la búsqueda cuando el paciente elige una tarjeta (sin llamar a la IA)."""
+    datos = catalogo.get(procedimiento_id)
+    if datos is None:
+        raise HTTPException(status_code=422, detail="Procedimiento desconocido.")
+    return {
+        "id": procedimiento_id, "nombre": datos["nombre_profesional"], "area": datos["area"],
+        "puntaje": SIMILITUD_ELEGIDA, "coincidencia": "alta", "frase": None,
+    }
 
 
 # --- Endpoints -------------------------------------------------------------
@@ -243,28 +313,41 @@ def consultar(
     verificar_limite(usuario.id)
     estados = estados_por_estudiante(db, usuario, datos.solicitud_id)
     aviso_urgencia = MENSAJE_URGENCIA if detectar_urgencia(texto) else None
+    catalogo = _catalogo_por_id()
 
-    try:
-        coincidencias = buscar(texto, top_k=MAX_PROCEDIMIENTOS, umbral=UMBRAL_BUSQUEDA)
-    except BuscadorNoDisponible:
-        # logger.exception guarda el error técnico, pero nunca el texto del paciente.
-        logger.exception("Falló la API de embeddings")
-        raise HTTPException(
-            status_code=503,
-            detail="El buscador no está disponible por ahora. Puedes publicar tu solicitud igualmente.",
-        )
+    # Antes de enviar nada a Gemini se ocultan los datos personales (RUT, teléfono, nombre...).
+    texto_limpio, datos_ocultados = anonimizar(texto)
+    preguntas: List[PreguntaOut] = []
 
-    if not coincidencias:
-        return BusquedaOut(
-            procedimientos=[], area_sugerida=None, estudiantes=[],
-            mensaje=MENSAJE_SIN_COINCIDENCIA, aviso_urgencia=aviso_urgencia,
-        )
+    if datos.procedimiento_id:
+        # El paciente eligió una tarjeta: no hace falta consultar a la IA otra vez.
+        coincidencias = [coincidencia_elegida(datos.procedimiento_id, catalogo)]
+    else:
+        try:
+            resultados = buscar(texto_limpio, top_k=MAX_PROCEDIMIENTOS + MAX_PREGUNTAS, umbral=UMBRAL_CANDIDATOS)
+        except BuscadorNoDisponible:
+            # logger.exception guarda el error técnico, pero nunca el texto del paciente.
+            logger.exception("Falló la API de embeddings")
+            raise HTTPException(
+                status_code=503,
+                detail="El buscador no está disponible por ahora. Puedes publicar tu solicitud igualmente.",
+            )
+        coincidencias = [c for c in resultados if c["puntaje"] >= UMBRAL_BUSQUEDA][:MAX_PROCEDIMIENTOS]
+        preguntas = elegir_preguntas(resultados, coincidencias, catalogo)
+        if not coincidencias:
+            cercano = resultados[0]["area"] if resultados else None
+            return BusquedaOut(
+                procedimientos=[], area_sugerida=cercano, estudiantes=[], preguntas=preguntas,
+                mensaje=MENSAJE_SIN_COINCIDENCIA, aviso_urgencia=aviso_urgencia, datos_ocultados=datos_ocultados,
+            )
 
     areas = areas_en_orden(coincidencias)
     procedimientos = [
         ProcedimientoOut(
             id=c["id"], nombre=c["nombre"], area=c["area"], area_nombre=AREAS[c["area"]],
             coincidencia=c["coincidencia"], coincide_con=c.get("frase"),
+            nombre_simple=(catalogo.get(c["id"]) or {}).get("nombre_simple"),
+            descripcion=(catalogo.get(c["id"]) or {}).get("descripcion"),
         )
         for c in coincidencias
     ]
@@ -276,7 +359,10 @@ def consultar(
         for e in usuarios
     ]
     comuna, disponibilidad = datos_del_paciente(db, usuario, datos.solicitud_id)
-    ordenados = clasificar_estudiantes(estudiantes, coincidencias, comuna, disponibilidad)
+    ordenados = [
+        e for e in clasificar_estudiantes(estudiantes, coincidencias, comuna, disponibilidad)
+        if e.puntaje > PUNTAJE_MINIMO_VISIBLE   # las coincidencias muy bajas no se muestran
+    ]
     de_la_pagina, total_paginas = paginar(ordenados, datos.pagina, POR_PAGINA)
 
     return BusquedaOut(
@@ -288,6 +374,8 @@ def consultar(
         pagina=min(datos.pagina, total_paginas),
         paginas=total_paginas,
         total_estudiantes=len(ordenados),
+        preguntas=preguntas,
+        datos_ocultados=datos_ocultados,
     )
 
 

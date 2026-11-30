@@ -26,6 +26,7 @@ from google import genai
 from google.genai import errors, types
 
 from .catalogos import AREAS
+from .privacidad import anonimizar
 
 logger = logging.getLogger(__name__)
 
@@ -233,9 +234,10 @@ def buscar(consulta: str, top_k: int = 3, umbral: float = UMBRAL_POR_DEFECTO) ->
     Cada resultado: {"id", "nombre", "area", "puntaje", "coincidencia", "frase"}, donde
     "frase" es la frase del catálogo que más se pareció a la consulta.
     Devuelve lista vacía si ninguno supera el umbral (consulta no relacionada).
-    No envíes datos personales en la consulta (nombre, RUT, teléfono).
+    Antes de enviarla a Gemini se ocultan los datos personales que traiga (RUT, teléfono, nombre...),
+    ver app/privacidad.py.
     """
-    consulta = consulta.strip()
+    consulta, _ = anonimizar(consulta.strip())
     if not consulta:
         return []
 

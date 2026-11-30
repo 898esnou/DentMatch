@@ -42,3 +42,8 @@ def portal_estudiante():
 @router.get("/admin")
 def panel_admin():
     return _pagina("frontend/Admin.html")
+
+
+@router.get("/terminos")
+def terminos():
+    return _pagina("frontend/terminos.html")

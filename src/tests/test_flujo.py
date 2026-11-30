@@ -187,8 +187,8 @@ def test_flujo_completo_y_avance_del_requerimiento(paciente, estudiante):
 
 
 def test_no_hay_agenda_de_citas(paciente):
-    """Fecha y hora se coordinan solo por el chat: la API de citas ya no existe."""
-    assert paciente.get("/api/citas").status_code == 404
+    """No hay agenda ni listado de citas: la atención se acuerda dentro del chat (ver tests/test_citas.py)."""
+    assert paciente.get("/api/citas").status_code == 405
     assert "citas_proximas" not in paciente.get("/api/resumen").json()
 
 

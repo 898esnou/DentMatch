@@ -4,7 +4,7 @@ Proyecto Capstone Grupo Ockham
 ## Descripción
 DentMatch es una plataforma web que conecta a estudiantes de Odontología que necesitan pacientes para sus prácticas clínicas con personas que buscan atención dental de bajo costo. Los estudiantes crean un perfil verificado con sus procedimientos pendientes, su disponibilidad y su lugar de atención. Los pacientes publican su necesidad y encuentran estudiantes que se ajusten a ella. La plataforma gestiona las postulaciones entre ambas partes y un chat donde acuerdan el día, la hora y el lugar de la atención, mostrando información que genera confianza (universidad, año de carrera, supervisión docente).
 
-El **puntaje de coincidencia** (0 a 100) combina el procedimiento que necesita el paciente (50 %), la ubicación (30 %) y la disponibilidad (20 %). La ubicación premia la misma comuna y baja según cuántas comunas separan al paciente del estudiante, con un mínimo de 0,3 (ver `src/app/comunas.py`).
+El **puntaje de coincidencia** (0 a 100) combina el procedimiento que necesita el paciente (50 %), la ubicación (30 %) y la disponibilidad (20 %). La ubicación premia la misma comuna y baja según cuántas comunas separan al paciente del estudiante (ver `src/app/comunas.py`). Como la ubicación y la disponibilidad se pueden cambiar, pesan poco: una comuna cercana o un horario que coincide en parte casi no restan, y solo se castiga de verdad si el estudiante está muy lejos o sus horarios no se parecen en nada.
 
 Además incluye una búsqueda con IA que relaciona lo que escribe el paciente con procedimientos odontológicos, un puntaje de coincidencia entre pacientes y estudiantes, un chat de coordinación moderado automáticamente (reglas y IA), reportes de conducta y un panel de administración.
 
@@ -157,6 +157,8 @@ La aplicación se publica desde la rama `main`: cada `git push` genera un despli
 | `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` | Almacenamiento de los certificados (bucket **privado** `certificados`) |
 | `GEMINI_API_KEY` | Búsqueda con IA |
 | `GEMINI_API_KEY_MODERACION` | Moderación del chat (opcional; si falta se usa la anterior o solo las reglas) |
+
+Antes de publicar la versión con **atención acordada en el chat** hay que ejecutar en Supabase (SQL Editor) `src/migraciones/006_atencion_acordada.sql`: reutiliza la tabla `citas` y crea `inasistencias`. Si no se ejecuta, el chat sigue funcionando y solo falla «Acordar atención» con un aviso claro.
 
 Importante: en Vercel el índice de la búsqueda no se puede construir, así que `src/app/datos/embeddings_cache.npz` debe viajar en el repositorio junto con `src/app/datos/procedimientos.json`. Si se cambia el catálogo, hay que regenerarlo con `python -m scripts.construir_cache` y subir ambos archivos.
 

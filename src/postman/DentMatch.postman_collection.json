@@ -86,6 +86,11 @@
                   "key": "rol",
                   "value": "paciente",
                   "type": "text"
+                },
+                {
+                  "key": "acepta_terminos",
+                  "value": "true",
+                  "type": "text"
                 }
               ]
             },
@@ -162,6 +167,11 @@
                   "key": "ano_carrera",
                   "value": "5",
                   "type": "text"
+                },
+                {
+                  "key": "acepta_terminos",
+                  "value": "true",
+                  "type": "text"
                 }
               ]
             }
@@ -225,6 +235,11 @@
                 {
                   "key": "rol",
                   "value": "paciente",
+                  "type": "text"
+                },
+                {
+                  "key": "acepta_terminos",
+                  "value": "true",
                   "type": "text"
                 }
               ]
@@ -2050,14 +2065,14 @@
           }
         },
         {
-          "name": "No hay agenda de citas (se coordina por el chat)",
+          "name": "No hay agenda de citas (la atención se acuerda en el chat)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 404', () => pm.response.to.have.status(404));"
+                  "pm.test('Responde 405', () => pm.response.to.have.status(405));"
                 ]
               }
             }

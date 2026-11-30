@@ -27,6 +27,14 @@ ESTADOS_CERTIFICADO = ("Pendiente", "Aprobada", "Rechazada")
 ESTADOS_CUENTA = ("activo", "suspendido", "baneado")
 CATEGORIAS_MODERACION = ("insulto", "acoso", "fuera_de_tema")
 ESTADOS_REPORTE = ("Pendiente", "Resuelto")
+# Atención acordada en el chat (tabla `citas`). 'Agendada' es de la versión antigua: solo se tolera, ya no se crea.
+ESTADOS_CITA = (
+    "Propuesta", "Aceptada", "Rechazada", "Retirada", "Cancelada", "Cancelada paciente", "Realizada", "No asistió",
+)
+ESTADOS_CITA_EN_BASE = ESTADOS_CITA + ("Agendada",)
+# Inasistencias: la cita se canceló con menos de 1 hora de aviso, o el paciente no llegó.
+TIPOS_INASISTENCIA = ("cancelacion_tardia", "no_asistio")
+DECISIONES_INASISTENCIA = ("strike", "descartar")
 ORIGENES_REPORTE = ("usuario", "automatico")
 DECISIONES_REPORTE = ("baneo", "suspension", "descartar")
 

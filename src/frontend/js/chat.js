@@ -67,6 +67,7 @@
       <aside class="chat__lista" id="chat-lista" aria-label="Conversaciones"></aside>
       <section class="chat__hilo">
         <header class="chat__cabecera" id="chat-cabecera"></header>
+        <div class="chat__acuerdo" id="chat-acuerdo" hidden></div>
         <div class="chat__mensajes" id="chat-mensajes" aria-live="polite"></div>
         <p class="chat__alerta" id="chat-alerta" role="alert" hidden></p>
         <form class="chat__form" id="chat-form" autocomplete="off" hidden>
@@ -82,6 +83,7 @@
 
   const elLista = document.getElementById("chat-lista");
   const elCabecera = document.getElementById("chat-cabecera");
+  const elAcuerdo = document.getElementById("chat-acuerdo");
   const elMensajes = document.getElementById("chat-mensajes");
   const elForm = document.getElementById("chat-form");
   const elTexto = document.getElementById("chat-texto");
@@ -148,9 +150,198 @@
     return hilo.mensajes.some((m) => m.mio && m.id > pendiente.desdeId && m.contenido === pendiente.contenido);
   }
 
+  /* ---------- atención acordada ----------
+     La atención viaja dentro del hilo (hilo.cita): no hay consultas extra ni temporizadores nuevos.
+     El servidor dice qué puede hacer cada persona (cita.acciones), así aquí solo se dibujan los botones. */
+  const ROL = obtenerRol();
+  const ESTADOS_CITA = {
+    "Propuesta": { icono: "event_upcoming", clase: "propuesta", titulo: "Propuesta de atención" },
+    "Aceptada": { icono: "event_available", clase: "aceptada", titulo: "Atención acordada" },
+    "Realizada": { icono: "task_alt", clase: "cerrada", titulo: "Atención realizada" },
+    "Rechazada": { icono: "event_busy", clase: "cerrada", titulo: "Propuesta rechazada" },
+    "Retirada": { icono: "event_busy", clase: "cerrada", titulo: "Propuesta retirada" },
+    "Cancelada": { icono: "event_busy", clase: "problema", titulo: "Atención cancelada por el estudiante" },
+    "Cancelada paciente": { icono: "event_busy", clase: "problema", titulo: "Atención cancelada por el paciente" },
+    "No asistió": { icono: "person_off", clase: "problema", titulo: "El paciente no asistió" },
+  };
+
+  function textoCita(c) {
+    const dia = new Date(c.fecha_hora).toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" });
+    return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} · ${hora(c.fecha_hora)}`;
+  }
+
+  // Mensaje que acompaña a cada estado, según quién lo lee.
+  function mensajeDeCita(c) {
+    const estudiante = ROL === "estudiante";
+    const i = c.inasistencia;
+    if (c.estado === "Propuesta") {
+      if (!c.acciones.length) return "La propuesta venció. Pueden acordar otra fecha.";
+      return estudiante ? "Esperando la respuesta del paciente."
+        : "Si aceptas, te comprometes a asistir. Si no puedes, cancela con al menos 1 hora de anticipación.";
+    }
+    if (c.estado === "Aceptada") {
+      if (c.acciones.includes("realizada")) return "Ya pasó la hora acordada: cuéntanos cómo resultó.";
+      if (estudiante) return "Si el paciente cancela con aviso, podrás aceptar a otros pacientes.";
+      return c.cancelacion_tardia
+        ? "Falta menos de 1 hora: si cancelas ahora se registrará una inasistencia y un administrador podría sancionarte."
+        : "Puedes cancelar sin consecuencias hasta 1 hora antes.";
+    }
+    if (c.estado === "Cancelada paciente" && !i) {
+      return estudiante ? "El paciente canceló con anticipación: ya puedes aceptar a otros pacientes."
+        : "Cancelaste con anticipación. Si aún necesitas atención, busca a otro estudiante y acuerda otro día.";
+    }
+    if (c.estado === "Cancelada" && !estudiante) return "Lamentamos el inconveniente. Te sugerimos buscar a otro estudiante.";
+    if (i && estudiante) return "Registramos la inasistencia. Un administrador la revisará y decidirá.";
+    if (i && !estudiante) {
+      if (i.estado === "Resuelto") return "Un administrador ya revisó este caso.";
+      if (i.puede_explicar) {
+        return "Es una mala práctica: el estudiante pierde la oportunidad de atender a otro paciente y podrías ser sancionado. Contar qué pasó es opcional.";
+      }
+      return "Enviaste tu explicación. Un administrador la leerá antes de decidir.";
+    }
+    return "";
+  }
+
+  const BOTONES_CITA = {
+    retirar: { icono: "undo", texto: "Retirar propuesta", clase: "btn--ghost" },
+    cancelar: { icono: "event_busy", texto: "Cancelar atención", clase: "btn--ghost" },
+    realizada: { icono: "task_alt", texto: "Se realizó", clase: "btn--primary" },
+    no_asistio: { icono: "person_off", texto: "El paciente no asistió", clase: "btn--ghost" },
+  };
+
+  function botonesDeCita(c) {
+    const botones = c.acciones.map((a) => {
+      if (a === "responder") {
+        return `<button type="button" class="btn btn--primary btn--sm" data-cita="aceptar"><span class="material-symbols-rounded">check</span> Aceptar</button>
+          <button type="button" class="btn btn--ghost btn--sm" data-cita="rechazar"><span class="material-symbols-rounded">close</span> Rechazar</button>`;
+      }
+      const b = BOTONES_CITA[a];
+      return b ? `<button type="button" class="btn ${b.clase} btn--sm" data-cita="${a}"><span class="material-symbols-rounded">${b.icono}</span> ${b.texto}</button>` : "";
+    });
+    if (c.inasistencia && c.inasistencia.puede_explicar) {
+      botones.push(`<button type="button" class="btn btn--primary btn--sm" data-cita="explicar"><span class="material-symbols-rounded">edit_note</span> Explicar lo ocurrido</button>`);
+    }
+    if (hilo.puede_proponer) {
+      botones.push(`<button type="button" class="btn btn--outline btn--sm" data-cita="proponer"><span class="material-symbols-rounded">event</span> Proponer otra fecha</button>`);
+    }
+    return botones.join("");
+  }
+
+  function pintarAcuerdo() {
+    const c = hilo.cita;
+    if (!c) {
+      // Sin atención acordada: el estudiante ve una invitación discreta; el paciente no ve nada.
+      elAcuerdo.hidden = !hilo.puede_proponer;
+      elAcuerdo.innerHTML = hilo.puede_proponer ? `
+        <div class="acuerdo acuerdo--vacio">
+          <span>Cuando se pongan de acuerdo, dejen la atención por escrito.</span>
+          <button type="button" class="btn btn--outline btn--sm" data-cita="proponer"><span class="material-symbols-rounded">event</span> Acordar atención</button>
+        </div>` : "";
+      return;
+    }
+    const e = ESTADOS_CITA[c.estado] || ESTADOS_CITA["Realizada"];
+    const mensaje = mensajeDeCita(c);
+    elAcuerdo.hidden = false;
+    elAcuerdo.innerHTML = `
+      <div class="acuerdo acuerdo--${e.clase}">
+        <div class="acuerdo__cab"><span class="material-symbols-rounded">${e.icono}</span><strong>${e.titulo}</strong></div>
+        <p class="acuerdo__fecha">${esc(textoCita(c))}</p>
+        ${c.lugar ? `<p class="acuerdo__lugar"><span class="material-symbols-rounded">place</span>${esc(c.lugar)}</p>` : ""}
+        ${c.descripcion ? `<p class="acuerdo__nota">${esc(c.descripcion)}</p>` : ""}
+        ${mensaje ? `<p class="acuerdo__mensaje">${esc(mensaje)}</p>` : ""}
+        <div class="acuerdo__acciones">${botonesDeCita(c)}</div>
+      </div>`;
+  }
+
+  // Llama al servidor, avisa si algo falla y deja el hilo al día.
+  async function accionCita(ruta, cuerpo, exito) {
+    const r = await apiJson(ruta, "POST", cuerpo);
+    if (!r.ok) {
+      mostrarAviso(textoDeError(r), true);
+      await actualizarTodo();               // quizá cambió mientras tanto (se venció, ya la respondieron...)
+      return { ok: false, error: textoDeError(r) };
+    }
+    if (exito) mostrarAviso(exito);
+    await actualizarTodo();
+    return { ok: true };
+  }
+
+  // "2026-12-03T15:00" en la hora local del navegador (formato que pide el campo de fecha y hora).
+  function fechaLocalMasHoras(horas) {
+    const f = new Date(Date.now() + horas * 3600000);
+    const dos = (n) => String(n).padStart(2, "0");
+    return `${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())}T${dos(f.getHours())}:${dos(f.getMinutes())}`;
+  }
+
+  function proponerAtencion() {
+    if (activa == null) return;
+    const id = activa;
+    abrirFormulario({
+      titulo: "Acordar atención",
+      descripcion: "Propón el día, la hora y el lugar. El paciente debe aceptar para que quede por escrito.",
+      textoBoton: "Enviar propuesta",
+      campos: [
+        { nombre: "fecha_hora", etiqueta: "Día y hora", tipo: "datetime-local", requerido: true, min: fechaLocalMasHoras(1) },
+        { nombre: "lugar", etiqueta: "Lugar", tipo: "text", requerido: true, maxlength: 150, placeholder: "Ej: Clínica Duoc UC, box 3" },
+        { nombre: "descripcion", etiqueta: "Nota (opcional)", tipo: "textarea", maxlength: 300, placeholder: "Ej: Primera sesión, trae tu cédula" },
+      ],
+      onEnviar: (v) => accionCita("/api/citas", { postulacion_id: id, fecha_hora: v.fecha_hora, lugar: v.lugar, descripcion: v.descripcion }, "Propuesta enviada."),
+    });
+  }
+
+  function confirmarCita(titulo, descripcion, textoBoton, ruta, exito, cuerpo) {
+    abrirFormulario({ titulo, descripcion, textoBoton, campos: [], onEnviar: () => accionCita(ruta, cuerpo, exito) });
+  }
+
+  function atenderCita(accion) {
+    const c = hilo && hilo.cita;
+    if (accion === "proponer") return proponerAtencion();
+    if (!c) return;
+    const base = `/api/citas/${c.id}`;
+    if (accion === "aceptar") {
+      return confirmarCita("Aceptar la atención", `${textoCita(c)}${c.lugar ? ` en ${c.lugar}` : ""}. Al aceptar te comprometes a asistir; si no puedes, cancela con al menos 1 hora de anticipación para que el estudiante pueda atender a otra persona.`,
+        "Aceptar", `${base}/responder`, "Atención acordada.", { accion: "aceptar" });
+    }
+    if (accion === "rechazar") {
+      return confirmarCita("Rechazar la propuesta", "El estudiante podrá proponer otro día u hora.", "Rechazar", `${base}/responder`, "Propuesta rechazada.", { accion: "rechazar" });
+    }
+    if (accion === "retirar") return accionCita(`${base}/retirar`, undefined, "Propuesta retirada.");
+    if (accion === "realizada") return accionCita(`${base}/realizada`, undefined, "Atención marcada como realizada.");
+    if (accion === "cancelar") {
+      const tardia = c.cancelacion_tardia;
+      return confirmarCita(
+        "Cancelar la atención",
+        ROL === "estudiante"
+          ? "Se le avisará al paciente y se le sugerirá buscar a otro estudiante."
+          : tardia
+            ? "Falta menos de 1 hora: se registrará una inasistencia y un administrador podría sancionarte. ¿Cancelar igual?"
+            : "Gracias por avisar con tiempo: así el estudiante puede atender a otra persona.",
+        tardia ? "Cancelar igual" : "Cancelar atención", `${base}/cancelar`, "Atención cancelada.");
+    }
+    if (accion === "no_asistio") {
+      return abrirFormulario({
+        titulo: "El paciente no asistió",
+        descripcion: "Se avisará al paciente y un administrador revisará el caso. Hazlo solo si no llegó ni canceló.",
+        textoBoton: "Informar inasistencia",
+        campos: [{ nombre: "nota", etiqueta: "Nota (opcional)", tipo: "textarea", maxlength: 300, placeholder: "Ej: Esperé 30 minutos en el box" }],
+        onEnviar: (v) => accionCita(`${base}/no-asistio`, { nota: v.nota }, "Inasistencia informada."),
+      });
+    }
+    if (accion === "explicar") {
+      return abrirFormulario({
+        titulo: "Explicar lo ocurrido",
+        descripcion: "Es opcional. Un administrador leerá tu explicación antes de decidir. Solo puedes enviarla una vez.",
+        textoBoton: "Enviar explicación",
+        campos: [{ nombre: "texto", etiqueta: "¿Qué pasó?", tipo: "textarea", requerido: true, maxlength: 500, placeholder: "Cuéntanos brevemente por qué no pudiste asistir…" }],
+        onEnviar: (v) => accionCita(`${base}/explicacion`, { texto: v.texto }, "Explicación enviada."),
+      });
+    }
+  }
+
   function pintarHilo() {
     if (activa == null || !hilo) {
       elCabecera.innerHTML = "";
+      elAcuerdo.hidden = true;
       const texto = activa == null ? "Elige una conversación para ver los mensajes."
         : errorHilo ? `${esc(errorHilo)}<br><small>Reintentando automáticamente…</small>`
         : "Cargando conversación…";
@@ -175,6 +366,8 @@
                 ${hilo.puede_reportar ? "" : "disabled"} title="${esc(motivoSinReporte())}">
           <span class="material-symbols-rounded">flag</span> Reportar</button>
       </div>`;
+
+    pintarAcuerdo();
 
     // Solo bajamos al final si ya estaba abajo (para no molestar a quien lee mensajes antiguos).
     const estabaAbajo = elMensajes.scrollHeight - elMensajes.scrollTop - elMensajes.clientHeight < 80;
@@ -475,6 +668,10 @@
     if (e.target.closest('[data-accion="archivar"]')) archivar();
     if (e.target.closest('[data-accion="bloquear"]')) bloquear();
     if (e.target.closest('[data-accion="desbloquear"]')) desbloquear();
+  });
+  elAcuerdo.addEventListener("click", (e) => {
+    const boton = e.target.closest("[data-cita]");
+    if (boton) atenderCita(boton.dataset.cita);
   });
   elMensajes.addEventListener("click", (e) => {
     if (e.target.closest('[data-accion="reabrir"]')) reabrir();

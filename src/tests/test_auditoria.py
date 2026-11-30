@@ -41,7 +41,7 @@ def test_la_busqueda_no_muestra_estudiantes_sancionados(paciente, falsa_busqueda
 def test_el_correo_no_distingue_mayusculas(client):
     r = client.post("/api/registro", data={
         "nombre_completo": "Ana Pérez Soto", "rut": "12.345.678-5", "correo": "  Ana.Perez@Correo.CL ",
-        "contrasena": "123456", "rol": "paciente",
+        "contrasena": "123456", "rol": "paciente", "acepta_terminos": "true",
     })
     assert r.status_code == 201, r.text
     assert r.json()["correo"] == "ana.perez@correo.cl"
@@ -86,6 +86,7 @@ def test_el_registro_crea_usuario_y_perfil_juntos(client):
     r = client.post("/api/registro", data={
         "nombre_completo": "  Matías   Rojas  ", "rut": "12.345.678-5", "correo": "m@test.cl",
         "contrasena": "123456", "rol": "estudiante", "universidad": "U. de Chile", "ano_carrera": 5,
+        "acepta_terminos": "true",
     })
     assert r.status_code == 201, r.text
     db = SessionLocal()

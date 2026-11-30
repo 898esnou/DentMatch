@@ -266,6 +266,7 @@ def resumen(_: models.Usuario = Depends(solo_admin), db: Session = Depends(get_d
     pendientes = db.query(R).filter(R.estado == "Pendiente")
     desde = ahora() - timedelta(days=30)
     return ResumenAdminOut(
+        inasistencias_pendientes=db.query(models.Inasistencia).filter(models.Inasistencia.estado == "Pendiente").count(),
         reportes_pendientes=pendientes.count(),
         reportes_automaticos_pendientes=pendientes.filter(R.origen == "automatico").count(),
         reportes_resueltos_30d=db.query(R).filter(R.estado == "Resuelto", R.fecha_resolucion >= desde).count(),

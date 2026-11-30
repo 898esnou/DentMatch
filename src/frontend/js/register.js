@@ -105,6 +105,10 @@ function validarFormulario() {
     return "La contraseña debe tener al menos 6 caracteres.";
   }
 
+  if (!document.getElementById("acepta_terminos").checked) {
+    return "Para crear tu cuenta debes aceptar los términos y la política de datos.";
+  }
+
   if (rol === "estudiante" && Number(anoCarrera) < 4) {
     return "Los estudiantes deben estar cursando 4to año o superior.";
   }
