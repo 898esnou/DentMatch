@@ -7,7 +7,7 @@
    ========================================================================= */
 
 /* ---------- 1. EXTRAS ---------- */
-/* .dot, .btn--pill, .btn--outline y .pill--soft viven en components.css */
+/* .dot, .btn--pill y .btn--outline viven en components.css */
 .btn--lg, .btn--outline.btn--lg { padding: 15px 24px; font-size: 14px; }
 .btn--primary.btn--lg { background: var(--primary); }
 
@@ -96,7 +96,6 @@ section[id] { scroll-margin-top: 78px; }  /* que la cabecera fija no tape el tí
 .panel { padding: 26px 28px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .panel h3 { font-size: 20px; letter-spacing: -.3px; }
 .panel p { font-size: 14px; color: var(--text-muted); }
-.panel__sub { margin-top: 10px; font-size: 16px !important; }
 
 .checks { list-style: none; display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
 .checks li { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--text); }

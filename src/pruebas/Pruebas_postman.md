@@ -4,7 +4,7 @@
 
 Colección de Postman que recorre la API de DentMatch como lo haría cada rol (paciente, estudiante y administrador) y comprueba las respuestas. Complementa a las pruebas automáticas de `tests/` (ver `Pruebas_codigo.md`, en esta misma carpeta): esas se ejecutan por código; esta se ve y se ejecuta con una herramienta visual, útil para demostrar el sistema y para evidencia.
 
-**77 peticiones en 10 carpetas. Cada una incluye sus pruebas (`pm.test`) y las variables se encadenan solas** (el token y los ids que devuelve una petición los usa la siguiente).
+**85 peticiones en 10 carpetas. Cada una incluye sus pruebas (`pm.test`) y las variables se encadenan solas** (el token y los ids que devuelve una petición los usa la siguiente).
 
 ## Archivos
 Este documento está en `pruebas/`; los archivos de la colección están en `postman/`.
@@ -14,7 +14,6 @@ Este documento está en `pruebas/`; los archivos de la colección están en `pos
 | `postman/DentMatch.postman_collection.json` | La colección, para importar en Postman |
 | `postman/DentMatch.local.postman_environment.json` | Entorno con la dirección del servidor y el administrador de prueba |
 | `postman/servidor_prueba.py` | Servidor local con base temporal y un administrador de prueba, para ejecutar la colección sin riesgo |
-| `postman/reporte_newman.html` | Reporte de la última ejecución con Newman (evidencia) |
 | `postman/generar_coleccion.py` | Define los pasos una sola vez y genera los dos archivos anteriores. También puede comprobar la colección sin Postman (ver más abajo) |
 
 ## Cómo usarla
@@ -36,7 +35,7 @@ Queda escuchando en `http://127.0.0.1:8011` (otro puerto: `python -m postman.ser
 ### 3. Ejecutar
 Clic derecho en la colección → **Run collection** → **Run**. Las peticiones deben ejecutarse **en orden** (es el orden por defecto), porque cada carpeta usa datos creados antes. Se puede repetir las veces que se quiera: los RUT y correos se inventan nuevos en cada corrida.
 
-Resultado esperado: **las 77 peticiones con todas sus pruebas en verde.**
+Resultado esperado: **las 85 peticiones con todas sus pruebas en verde.**
 
 ## Qué hace la colección
 
@@ -47,8 +46,8 @@ Resultado esperado: **las 77 peticiones con todas sus pruebas en verde.**
 | 2. Seguridad y roles | 5 | Cada rol solo accede a lo suyo (403) y sin sesión se rechaza (401) |
 | 3. Solicitudes | 8 | Publicar (201), validar descripción corta, de más de 500 caracteres y área inexistente (422), listar, editar, que otro paciente no vea la solicitud ajena (404) y que el estudiante vea los casos **sin RUT ni correo** |
 | 4. Requerimientos | 5 | Declarar un requerimiento, rechazar sin tutor o con cantidad 0 (422), listar y bloquear a quien no es el estudiante dueño (403) |
-| 5. Postulaciones | 6 | Postular, no postular dos veces (409), no escribir antes de aceptar (409), que el estudiante no responda su propia postulación, aceptar y que no exista agenda de citas (404: el día y la hora se acuerdan por el chat) |
-| 6. Chat y moderación | 15 | Enviar y responder mensajes; rechazar vacíos; dejar pasar un mensaje clínico normal; bloquear un insulto (advertencia) sin que llegue a la otra persona; reportar (y no dos veces); archivar, bloquear escritura en chat archivado, reabrir solo quien archivó; avisos |
+| 5. Postulaciones | 6 | Postular, no postular dos veces (409), no escribir antes de aceptar (409), que el estudiante no responda su propia postulación, aceptar y que no exista agenda de citas (405: el día y la hora se acuerdan por el chat) |
+| 6. Chat y moderación | 23 | Enviar y responder mensajes; rechazar vacíos; dejar pasar un mensaje clínico normal; bloquear un insulto (advertencia) sin que llegue a la otra persona; reportar (y no dos veces); archivar, bloquear escritura en chat archivado, reabrir solo quien archivó; **acordar la atención en el chat** (el estudiante propone día, hora y lugar; se rechaza una fecha pasada y una segunda propuesta mientras hay una activa; el estudiante no responde su propia propuesta y el paciente la acepta); **avisos** (los nuevos, el panel con todos, borrar uno que no existe y borrar todos) |
 | 7. Panel de administración | 9 | Resumen, listar reportes, ver el detalle con evidencia, exigir días en una suspensión, descartar un reporte (y no resolverlo dos veces), listar cuentas y estudiantes, exigir motivo al rechazar a un estudiante |
 | 8. Baneo por advertencias | 8 | Con otra pareja paciente–estudiante: tres insultos seguidos dan advertencia 1, advertencia 2 y baneo (403); el baneo genera un reporte automático y el administrador levanta la sanción |
 | 9. Búsqueda y cierre | 5 | Búsqueda con texto corto (422) y bloqueada para estudiantes (403); el estudiante completa el tratamiento, el requerimiento suma avance y el chat queda en solo lectura |
@@ -63,16 +62,14 @@ Cada petición tiene su código HTTP esperado (201, 400, 401, 403, 404, 409, 422
 Newman es el ejecutor oficial de Postman por línea de comandos: corre la misma colección, con sus scripts, y no necesita abrir la aplicación. Requiere Node.js.
 
 ```bash
-npm install -g newman newman-reporter-htmlextra
-newman run postman/DentMatch.postman_collection.json -e postman/DentMatch.local.postman_environment.json -r htmlextra --reporter-htmlextra-export postman/reporte_newman.html
+npm install -g newman
+newman run postman/DentMatch.postman_collection.json -e postman/DentMatch.local.postman_environment.json
 ```
 
-El servidor de prueba debe estar encendido (paso 1). `reporte_newman.html` es el reporte visual de la última corrida, útil como evidencia; se abre con cualquier navegador.
-
-**Última ejecución con Newman (14-11-2026):** 80 peticiones, 80 scripts de prueba y 108 verificaciones; **0 fallidas**. Duración total: 13 s. (Esa corrida es de la versión anterior, que todavía incluía la agenda de citas.)
+El servidor de prueba debe estar encendido (paso 1). Para dejar un reporte visual como evidencia se puede agregar `newman-reporter-htmlextra` (`-r htmlextra --reporter-htmlextra-export reporte_newman.html`); ese archivo no se guarda en el repositorio porque queda desactualizado en cuanto cambia la colección.
 
 ## Comprobar la colección sin Postman ni Node
-`generar_coleccion.py` repite los mismos 77 pasos con Python y verifica los mismos resultados. Sirve para confirmar, por ejemplo en una revisión, que la colección sigue correcta aunque cambie el código:
+`generar_coleccion.py` repite los mismos 85 pasos con Python y verifica los mismos resultados. Sirve para confirmar, por ejemplo en una revisión, que la colección sigue correcta aunque cambie el código:
 
 ```bash
 python -m postman.generar_coleccion --probar http://127.0.0.1:8011 admin@prueba.cl prueba123
@@ -80,9 +77,10 @@ python -m postman.generar_coleccion --probar http://127.0.0.1:8011 admin@prueba.
 
 Además regenera los archivos `.json`. Si se agrega o cambia un paso, se edita la lista `PASOS` de ese archivo y se vuelve a ejecutar; no se editan los `.json` a mano.
 
-**Última comprobación:** 77 de 77 peticiones correctas (16-11-2026, ya sin la agenda de citas), contra un servidor local con base temporal.
+**Última comprobación:** 85 de 85 peticiones correctas (30-11-2026), contra un servidor local con base temporal.
 
 ## Notas
 - El administrador del entorno es solo de prueba; no poner credenciales reales en un archivo que se suba a Git.
 - El orden importa: la carpeta 8 y la 9 usan ids guardados por carpetas anteriores.
+- Las fechas de la atención se calculan solas (siempre una semana después de la corrida), así que la colección no caduca.
 - Si una carpeta se ejecuta sola (por ejemplo, solo "6. Chat y moderación"), fallará porque le faltan los datos de la preparación. Ejecutar siempre la colección completa o, al menos, desde la carpeta 0.

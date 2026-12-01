@@ -91,8 +91,3 @@ def saltos_entre(a: Optional[str], b: Optional[str], maximo: int = 6) -> Optiona
             break
         visitadas |= frontera
     return None
-
-
-def son_vecinas(a: Optional[str], b: Optional[str]) -> bool:
-    """True si las dos comunas limitan entre sí (sin importar tildes ni mayúsculas)."""
-    return _norm(b) in VECINAS.get(_norm(a), frozenset())

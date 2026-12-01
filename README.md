@@ -117,7 +117,7 @@ INFO:     Application startup complete.
 
 Después de iniciar sesión, cada usuario entra a su portal: `/paciente` o `/estudiante`.
 
-> Usa siempre el puerto **8001**: el servidor solo acepta peticiones de ese origen.
+> El puerto es libre: la página y la API las sirve el mismo servidor, así que funciona en cualquier puerto (8001 es solo el que usa esta guía; si cambias el número en el comando, usa el mismo en la dirección del navegador).
 
 ## Tareas habituales
 
@@ -131,7 +131,8 @@ Te pedirá nombre, RUT, correo y contraseña.
 Para entrar, ve a `/login` y pulsa **Acceso administración** (o abre `/login?rol=admin`). El panel está en `/admin` y tiene:
 - **Reportes:** bandeja de moderación del chat. Cada reporte muestra la evidencia (mensajes bloqueados por la IA y la conversación) y permite mantener el baneo, dar un time-out o descartarlo.
 - **Verificaciones:** revisar cada solicitud con los datos del estudiante (nombre, RUT, universidad, año) y su certificado de alumno regular lado a lado, y aprobarla o rechazarla con un motivo.
-- **Cuentas:** buscar personas, ver su estado y levantar una sanción.
+- **Cuentas:** buscar personas, ver sus advertencias y su estado, y levantar una sanción. Los *strikes* por inasistencia también suman una advertencia.
+- **Inasistencias:** cuando un paciente no llega a una atención o cancela con menos de una hora de anticipación, el administrador ve la versión del estudiante y la explicación del paciente, y decide si aplica un *strike* o lo descarta. A los 3 en 30 días la cuenta se banea y se crea un reporte automático.
 - **Resumen:** números de la moderación.
 
 ### Formato del RUT
@@ -142,7 +143,7 @@ En el registro el RUT se escribe solo con números y el dígito verificador: los
 pip install -r requirements-dev.txt
 pytest
 ```
-Las pruebas usan una base de datos temporal en memoria: **no tocan** la base real.
+Son 353 pruebas y usan una base de datos temporal en memoria: **no tocan** la base real. Hay además una colección de Postman con 85 peticiones; ver `src/pruebas/` para el detalle de ambas.
 
 ### Detener el servidor
 Presiona `Ctrl + C` en la terminal. Para salir del entorno virtual, escribe `deactivate`.
@@ -164,7 +165,7 @@ Importante: en Vercel el índice de la búsqueda no se puede construir, así que
 
 ## Estructura del proyecto
 ```
-Fase 1/, Fase 2/      Documentos y evidencias de cada fase
+Fase 1/ a Fase 3/     Documentos y evidencias de cada fase
 Videos de Prueba/     Videos de prueba del sistema
 src/                  Código fuente de la aplicación
   app/                Backend (FastAPI)
@@ -189,4 +190,4 @@ src/                  Código fuente de la aplicación
 | `No se encontró DATABASE_URL` o `SECRET_KEY` | Falta el archivo `.env` o alguna de las dos variables. |
 | `ModuleNotFoundError` | El entorno virtual no está activado o faltó instalar las dependencias. |
 | No conecta a la base de datos | `DATABASE_URL` incorrecta o sin acceso a internet (Supabase). |
-| La página no carga o el login falla | Estás usando un puerto distinto de 8001. |
+| La página no carga o el login falla | Estás abriendo un archivo `.html` con doble clic o una dirección distinta de la del servidor. Entra siempre por la dirección que muestra Uvicorn (por ejemplo, http://127.0.0.1:8001/). |

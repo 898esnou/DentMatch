@@ -10,10 +10,10 @@ El proyecto tiene cuatro tipos de pruebas:
 |---|---|---|---|
 | Pruebas en video | Grabaciones del sistema funcionando | `Videos de Prueba/` y `Fase 1/Evidencias Grupales/` (en la raíz del repositorio) | Joaquín Rohland |
 | Pruebas automáticas | Código que verifica solo que el backend se comporte bien | `tests/` | Benjamín Canales |
-| Pruebas de API con Postman | Colección de 80 peticiones (108 verificaciones) que recorre la API como cada rol; ejecutada con Newman sin fallas | `postman/` (ver [Pruebas_postman.md](Pruebas_postman.md)) | Benjamín Canales |
+| Pruebas de API con Postman | Colección de 85 peticiones que recorre la API como cada rol; se comprueba con un ejecutor en Python y se puede correr con Newman | `postman/` (ver [Pruebas_postman.md](Pruebas_postman.md)) | Benjamín Canales |
 | Verificaciones manuales | Recorridos hechos en el navegador antes de cada entrega | (ver sección 3) | Benjamín Canales |
 
-**Estado actual: 214 pruebas automáticas, todas pasan** (última ejecución completa: 14-11-2026, 1 min 43 s).
+**Estado actual: 353 pruebas automáticas, todas pasan** (última ejecución completa: 30-11-2026, 4 min 20 s).
 
 ---
 
@@ -35,10 +35,10 @@ Ambos archivos son la misma grabación, guardada en dos carpetas. Los videos mue
 **Autor:** Benjamín Canales
 
 ### Qué son y para qué sirven
-Son 214 pruebas escritas en Python que ejecutan el backend como si fueran usuarios reales (registrarse, publicar una solicitud, postular, chatear, reportar, etc.) y comprueban que la respuesta sea la correcta. Sirven para detectar errores al instante cada vez que se cambia el código, sin tener que probar todo a mano.
+Son 353 pruebas escritas en Python que ejecutan el backend como si fueran usuarios reales (registrarse, publicar una solicitud, postular, chatear, acordar una atención, reportar, etc.) y comprueban que la respuesta sea la correcta. Sirven para detectar errores al instante cada vez que se cambia el código, sin tener que probar todo a mano. Algunas pruebas se repiten con varios valores (por ejemplo, muchos RUT válidos e inválidos), por eso el total es mayor que la cantidad de funciones `test_`.
 
 ### Cómo se ejecutan
-Con el entorno virtual activado, desde la carpeta del proyecto:
+Con el entorno virtual activado, desde la carpeta `src/`:
 
 ```bash
 pip install -r requirements-dev.txt
@@ -51,18 +51,17 @@ Las pruebas usan una **base de datos temporal en memoria** (SQLite). **Nunca toc
 
 | Fase | Tema | Archivos | Pruebas |
 |---|---|---|---|
-| Fase 1 | Base del sistema: roles, solicitudes, postulaciones y citas | `test_seguridad`, `test_admin`*, `test_estudiante`, `test_flujo`* | 5 + 1 + 7 + 21 = **34** |
+| Fase 1 | Base del sistema: roles, solicitudes, postulaciones y requerimientos | `test_seguridad`, `test_admin`, `test_estudiante`, `test_flujo` | 5 + 2 + 7 + 24 = **38** |
 | Fase 2 | Verificación de estudiantes y búsqueda con IA | `test_verificacion`, `test_verificacion_certificado`, `test_busqueda` | 33 + 31 + 46 = **110** |
-| Fase 3 (Sprint 3) | Chat, moderación, panel de administración y pendientes | `test_chat`, `test_moderacion`, `test_admin_moderacion`, `test_pendientes_sprint3`, y ampliaciones de `test_flujo` y `test_admin` | 9 + 36 + 12 + 9 + 3 + 1 = **70** |
-| | | **Total** | **214** |
-
-\* `test_flujo.py` tiene hoy 24 pruebas (21 de la Fase 1 y 3 agregadas en la Fase 3) y `test_admin.py` tiene 2 (1 de la Fase 1 y 1 de la Fase 3).
+| Fase 3 (Sprint 3) | Chat, moderación, panel de administración y pendientes | `test_chat`, `test_moderacion`, `test_admin_moderacion`, `test_pendientes_sprint3` | 10 + 38 + 12 + 9 = **69** |
+| Fase 3 (cierre) | Atención acordada en el chat, inasistencias y strikes, bloqueo, privacidad de los datos, disponibilidad y matching, auditoría y términos | `test_citas`, `test_chat_bloqueo`, `test_privacidad`, `test_disponibilidad`, `test_auditoria`, `test_terminos` | 48 + 7 + 40 + 28 + 8 + 5 = **136** |
+| | | **Total** | **353** |
 
 `tests/conftest.py` no tiene pruebas propias: prepara la base temporal y los usuarios de prueba (paciente y estudiante ya registrados con sesión iniciada). `tests/casos_prueba.json` guarda las consultas de ejemplo con el procedimiento esperado para evaluar la búsqueda.
 
 ---
 
-### Fase 1: base del sistema (34 pruebas)
+### Fase 1: base del sistema (38 pruebas)
 
 **`test_seguridad.py` (5): roles y datos privados**
 - Sin iniciar sesión, la API rechaza el acceso (401).
@@ -71,10 +70,9 @@ Las pruebas usan una **base de datos temporal en memoria** (SQLite). **Nunca toc
 - Los administradores no son accesibles para otros roles.
 - Nunca se muestra el correo ni el RUT de otra persona, solo el nombre abreviado (por ejemplo, "Camila Soto M.").
 
-**`test_admin.py` (1 de la Fase 1): verificación de estudiantes**
-- El administrador lista a los estudiantes en verificación (los pacientes no aparecen).
-- Puede cambiar el estado de un estudiante a "Activo".
-- Un estado inválido se rechaza (422), y un usuario que no es estudiante no se puede verificar (404).
+**`test_admin.py` (2): verificación de estudiantes**
+- El administrador lista a los estudiantes en verificación (los pacientes no aparecen), cambia el estado de un estudiante a "Activo", rechaza un estado inválido (422) y no verifica a quien no es estudiante (404).
+- El administrador ve, junto a la solicitud de un estudiante, sus datos y el estado de su certificado (fecha, tipo, revisión y motivo) para aceptar o rechazar.
 
 **`test_estudiante.py` (7): requerimientos y ramos**
 - Declarar y listar requerimientos, con su tutor y cantidad.
@@ -85,15 +83,16 @@ Las pruebas usan una **base de datos temporal en memoria** (SQLite). **Nunca toc
 - Filtrar por estado.
 - Ramos: crear, editar y eliminar, y validar el horario (la hora de término debe ser posterior a la de inicio).
 
-**`test_flujo.py` (21 de la Fase 1): el recorrido completo del sistema**
-- Solicitudes: el paciente publica, el estudiante la ve como caso; la comuna se toma del perfil si no se envía; validaciones de descripción y área; cada paciente ve solo las suyas.
+**`test_flujo.py` (24): el recorrido completo del sistema**
+- Solicitudes: el paciente publica, el estudiante la ve como caso; la comuna se toma del perfil si no se envía (o queda "sin especificar"); validaciones de descripción y área; cada paciente ve solo las suyas.
 - Filtros de casos: por área, urgencia, comuna y texto; las urgentes aparecen primero.
 - Postulaciones en ambos sentidos: el estudiante postula y el paciente acepta, o el paciente solicita y el estudiante acepta.
 - Reglas: no se puede postular dos veces, no se responde la propia postulación, al aceptar una se rechazan las demás, y al rechazar o cancelar la solicitud vuelve a estar abierta.
 - Cancelar una solicitud cancela sus postulaciones pendientes.
-- Citas: solo se agenda sobre una postulación aceptada, no se permiten fechas pasadas, y el paciente solo puede cancelar.
-- Completar el tratamiento: la solicitud queda "Completada", el requerimiento suma avance y las citas pasan a "Realizada".
-- Resúmenes de cada portal y búsqueda de estudiantes con filtros.
+- Completar el tratamiento: la solicitud queda "Completada" y el requerimiento suma avance.
+- Eliminar datos que ya no se usan: un requerimiento o una solicitud solo se eliminan si están cancelados.
+- No existe una agenda de citas aparte: la atención se acuerda dentro del chat (ver `test_citas.py`).
+- Resúmenes de cada portal, catálogos públicos y búsqueda de estudiantes con filtros y porcentaje de coincidencia.
 - Compatibilidad con la tabla `solicitudes` del equipo: los estados guardados en la base respetan sus restricciones, y una solicitud creada por otra aplicación se puede gestionar normalmente.
 
 ---
@@ -121,8 +120,8 @@ Las pruebas usan una **base de datos temporal en memoria** (SQLite). **Nunca toc
 - Catálogo de tratamientos: el real es válido y se rechazan catálogos con errores.
 - Coincidencia: mejor frase encontrada, umbral, niveles (alta, media, sin coincidencia) y qué le explica el sistema al paciente en cada caso.
 - Urgencia: detecta señales de alarma (hinchazón con fiebre, pus, sangrado que no para, golpe, dolor insoportable) y **no** marca urgencia en consultas comunes.
-- Puntaje de coincidencia: procedimiento (50 %), ubicación (30 %) y disponibilidad (20 %), orden final y motivos de la coincidencia.
-- **Ubicación por cercanía de comunas:** misma comuna 1,0; vecina 0,6; a dos comunas 0,4; más lejos o desconocida 0,3, que es el mínimo (nunca baja de ahí); si falta el dato, el puntaje es neutro.
+- Puntaje de coincidencia: tratamiento (55 %), disponibilidad (25 %) y comuna (20 %), orden final y motivos de la coincidencia. El puntaje del tratamiento se lleva a una escala de 0 a 1 para que una coincidencia alta pueda llegar al 100 %.
+- **Comuna por cercanía:** misma comuna 1,0; vecina 0,6; a dos comunas 0,3; más lejos 0; si falta el dato, el puntaje es neutro (0,8).
 - Disponibilidad: interpretación del texto del paciente y puntaje.
 - Resultados: solo estudiantes verificados con cupo en el área, ordenados por puntaje y paginados de a diez; solo los pacientes pueden consultar.
 - Fallas y límites: si la API de IA falla responde 503 sin filtrar el texto; límite de consultas por minuto (también con reloj simulado).
@@ -131,23 +130,24 @@ Las pruebas usan una **base de datos temporal en memoria** (SQLite). **Nunca toc
 
 ---
 
-### Fase 3 (Sprint 3): chat, moderación, administración y pendientes (70 pruebas)
+### Fase 3 (Sprint 3): chat, moderación y administración (69 pruebas)
 
-**`test_chat.py` (9): chat entre paciente y estudiante**
+**`test_chat.py` (10): chat entre paciente y estudiante**
 - No hay chat hasta que la postulación se acepta.
 - Conversación con mensajes no leídos y "visto".
-- Solo los dos participantes acceden a la conversación.
+- Solo los dos participantes acceden a la conversación; un estudiante sin verificar no escribe.
 - Validaciones del mensaje (vacío o demasiado largo).
 - Al cancelar el vínculo o completar el tratamiento, el chat queda en solo lectura y avisa cuándo se borrará.
 - El historial se borra a los 30 días del cierre; una conversación abierta nunca se borra.
+- El chat hace pocas consultas a la base de datos.
 
-**`test_moderacion.py` (36): moderación del chat con IA (Épica 5)**
+**`test_moderacion.py` (38): moderación del chat con IA (Épica 5)**
 - Reglas locales: dejan pasar mensajes normales (incluidos términos clínicos como "extracción" o "sangrado"); detectan insultos, amenazas (con variantes como letras repetidas o separadas por puntos) e insinuaciones.
 - Mensajes fuera de tema se avisan pero **no suman** advertencia.
 - IA (Gemini simulada): se interpreta su respuesta; si no hay clave, está apagada o falla, el mensaje pasa (no se bloquea por error); se usa solo cuando las reglas no deciden.
 - Un mensaje bloqueado no le llega a la otra persona y la otra persona recibe una sola vez el recordatorio de que puede reportar.
 - **3 advertencias en 30 días banean la cuenta** y crean un reporte automático; las advertencias vencen a los 30 días.
-- El baneo cancela postulaciones y citas, avisa a la contraparte y, si es un paciente, cierra sus solicitudes.
+- El baneo cancela postulaciones y atenciones, avisa a la contraparte y, si es un paciente, cierra sus solicitudes.
 - Reporte manual: se habilita tras unos mensajes, el motivo es obligatorio.
 - Estado del chat: el chat detenido se muestra aunque no tenga mensajes; un chat cerrado normalmente no dice que fue por moderación; los chats son solo de quienes participan.
 
@@ -164,25 +164,66 @@ Las pruebas usan una **base de datos temporal en memoria** (SQLite). **Nunca toc
 **`test_pendientes_sprint3.py` (9): archivado y edición de solicitudes**
 - La descripción de la solicitud tiene un máximo de 500 caracteres.
 - Se puede editar la clasificación de una solicitud abierta.
-- Archivar deja el chat en solo lectura para las dos personas, sin cambiar la postulación ni las citas.
+- Archivar deja el chat en solo lectura para las dos personas, sin cambiar la postulación ni las atenciones.
 - Solo quien archivó puede reabrir; validaciones de archivar y reabrir.
 - El chat archivado aparece en la lista aunque no tenga mensajes; el historial archivado se borra a los 30 días.
 - Se puede reportar una conversación archivada.
 
-**Ampliaciones de pruebas anteriores**
-- `test_admin.py` (+1): el administrador ve, junto a la solicitud de un estudiante, sus datos y el estado de su certificado (fecha, tipo, revisión y motivo) para aceptar o rechazar.
-- `test_flujo.py` (+3): eliminar datos que ya no se usan: un requerimiento solo se elimina si está cancelado; el paciente elimina una cita cancelada pero no una agendada; el paciente elimina una solicitud solo si está cancelada.
+---
+
+### Fase 3 (cierre): atención en el chat, privacidad, disponibilidad y auditoría (136 pruebas)
+
+**`test_citas.py` (48): atención acordada en el chat, inasistencias, strikes y avisos**
+- Propuesta: solo el estudiante verificado propone (día, hora y lugar) sobre una postulación aceptada; el lugar es obligatorio; no se aceptan fechas pasadas ni a más de unos 4 meses; solo una atención activa a la vez; un tercero no la ve.
+- Respuesta: solo el paciente acepta o rechaza; al aceptar queda por escrito en el chat; si rechaza, el estudiante puede proponer otra; una propuesta vencida ya no se acepta.
+- Cancelaciones: si cancela el estudiante, el paciente recibe una disculpa y una sugerencia; si cancela el paciente con al menos una hora de anticipación no pasa nada; con menos de una hora se registra una inasistencia (y se le advierte antes de confirmar); no se cancela después de la hora.
+- Inasistencias: el estudiante informa que el paciente no asistió; el paciente puede dar su explicación una sola vez (es opcional y exige un texto razonable); solo el paciente afectado explica.
+- Decisión del administrador: ve ambas versiones y decide si aplica un **strike**; descartar no cuenta; cada strike suma una advertencia en Cuentas y el tercero en 30 días banea la cuenta; al reactivar la cuenta los strikes anteriores dejan de contar; solo el administrador gestiona inasistencias.
+- Cierre: marcar realizada solo después de la hora; completar el tratamiento deja la atención como realizada (si es futura, la cancela); cancelar la postulación cierra la atención y queda "Cancelada" o "Cancelada paciente" según quién cancele.
+- La atención no agrega consultas a la base de datos al abrir la conversación.
+- Avisos: quedan en el panel de la campanita hasta que la persona los borra; nadie borra los avisos de otra persona; borrar todos vacía el panel.
+
+**`test_chat_bloqueo.py` (7): bloquear en el chat**
+- Bloquear deja el chat en solo lectura y solo quien bloqueó puede desbloquear; validaciones de bloquear.
+- Se puede reportar aunque el chat esté bloqueado.
+- Quien recibe puede leer los mensajes que causaron un baneo; los mensajes fuera de tema no se muestran como inapropiados.
+- Un caso con postulación pendiente indica si el estudiante puede responder.
+
+**`test_privacidad.py` (40): protección de datos antes de usar la IA**
+- Se ocultan RUT, teléfono, correo, usuario de redes, enlaces, nombres, dirección y fecha de nacimiento antes de enviar el texto a Gemini; el texto sin datos personales no se toca y el nombre no se come el resto de la frase.
+- El texto que se envía a la IA no lleva datos personales.
+- Los mensajes de coordinación (día, hora, lugar) no se mandan a la IA; con señales de riesgo, un reclamo o una insinuación sí se revisan.
+
+**`test_disponibilidad.py` (28): disponibilidad y puntaje de coincidencia**
+- Los turnos se leen de las horas escritas por el estudiante; los números que no son horas no se leen como horario.
+- Explicación de por qué no coincide un horario (por ejemplo, tarde frente a mañanas) y motivo cuando sí coincide.
+- La búsqueda y la lista de estudiantes muestran el desajuste al final de los motivos.
+- Puntaje: con todo en orden se llega al 100; el orden de importancia es tratamiento, horario y comuna; la comuna resta menos mientras más cerca; un horario parcial resta menos que uno sin nada en común.
+
+**`test_auditoria.py` (8): problemas corregidos en la auditoría del código**
+- La búsqueda no muestra estudiantes baneados o en suspensión.
+- El correo no distingue mayúsculas (registro, duplicados e inicio de sesión), también para cuentas antiguas.
+- El registro valida sus campos en el servidor y no deja usuarios a medias.
+- Las búsquedas de texto tratan `%` y `_` como caracteres normales.
+- El vencimiento semestral se revisa solo para la persona que inicia sesión.
+
+**`test_terminos.py` (5): términos de uso**
+- No se crea la cuenta sin aceptar los términos; al aceptarlos queda constancia con la versión; rechazarlos tampoco crea la cuenta.
+- Los otros errores del formulario se informan primero.
+- La página de términos es pública y explica el uso de IA y los derechos de la persona.
 
 ---
 
 ### Relación con el Definition of Done
-Las pruebas automáticas respaldan, entre otros, estos criterios del DoD: códigos HTTP correctos (201, 400, 401, 403, 404, 409, 422, 503), separación de roles, no exposición de datos sensibles (correo, RUT y certificados), validación de campos obligatorios, estados de postulaciones, solicitudes y citas, y manejo de fallas de servicios externos.
+Las pruebas automáticas respaldan, entre otros, estos criterios del DoD: códigos HTTP correctos (201, 400, 401, 403, 404, 409, 422, 503), separación de roles, no exposición de datos sensibles (correo, RUT y certificados), validación de campos obligatorios, estados de postulaciones, solicitudes y atenciones, y manejo de fallas de servicios externos.
 
 ---
 
-## 3. Verificaciones manuales (Sprint 3)
+## 3. Verificaciones manuales
 
-Antes de subir los cambios del Sprint 3 a Vercel se hizo un recorrido en el navegador contra un servidor local con base temporal, para comprobar lo que las pruebas automáticas no cubren (la pantalla y el JavaScript):
+Antes de cada entrega se hace un recorrido en el navegador contra un servidor local con base temporal, para comprobar lo que las pruebas automáticas no cubren (la pantalla y el JavaScript).
+
+**Sprint 3**
 
 | Qué se revisó | Resultado |
 |---|---|
@@ -193,6 +234,15 @@ Antes de subir los cambios del Sprint 3 a Vercel se hizo un recorrido en el nave
 | Pantalla "Revisar solicitud": datos del estudiante junto al documento, con aprobar y rechazar | Correcto (el PDF se abre en pestaña nueva porque el visor del navegador integrado no lo muestra) |
 | Revisión de mayúsculas/minúsculas en las rutas de archivos del frontend (Vercel distingue, Windows no) | Sin referencias con problema |
 | Despliegue en Vercel con las variables de entorno configuradas | Confirmado por el equipo |
+
+**Recorrido de cierre (30-11-2026)**
+
+| Qué se revisó | Resultado |
+|---|---|
+| Suite completa de pruebas automáticas | 353 de 353 correctas |
+| Páginas públicas (`/`, `/login`, `/registro`, `/terminos`, `/docs`) y de los tres roles | Responden bien |
+| Portal del paciente, del estudiante y panel de administración con datos reales (una solicitud y una postulación): contadores, casos, postulaciones, reportes, cuentas e inasistencias | Correcto |
+| Colección de Postman (85 peticiones) contra un servidor local | 85 de 85 correctas |
 
 Los certificados usados para estas pruebas se probaron solo en una base temporal local y se eliminaron después.
 

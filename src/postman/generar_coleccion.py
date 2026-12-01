@@ -17,6 +17,7 @@ import os
 import random
 import re
 import sys
+from datetime import datetime, timedelta
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 INTERNO = "Authorization"
@@ -43,6 +44,16 @@ pm.collectionVariables.set('rutEstudiante', rutNuevo());
 pm.collectionVariables.set('rutPaciente2', rutNuevo());
 """.strip()
 
+# La atención se acuerda para dentro de una semana (no puede ser pasada ni a más de ~4 meses).
+PRE_FECHA_ATENCION = """
+const d = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+const dos = (n) => String(n).padStart(2, '0');
+pm.collectionVariables.set('fechaAtencion', d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.getDate()) + 'T15:30:00');
+""".strip()
+
+CITA = {"postulacion_id": "{{postulacionId}}", "fecha_hora": "{{fechaAtencion}}",
+        "lugar": "Clínica Duoc UC, piso 2", "descripcion": "Limpieza y revisión general"}
+
 
 def p(carpeta, nombre, metodo, ruta, quien=None, ok=200, json_=None, form=None, guarda=None, campos=None,
       sin=None, lista=False, pre=None, descripcion=""):
@@ -58,12 +69,6 @@ C0, C1, C2, C3, C4, C5, C6, C7, C8, C9 = (
     "0. Preparación", "1. Autenticación", "2. Seguridad y roles", "3. Solicitudes", "4. Requerimientos",
     "5. Postulaciones", "6. Chat y moderación", "7. Panel de administración",
     "8. Baneo por advertencias", "9. Búsqueda y cierre")
-
-
-def reg(rol, quien_var, extra=None):
-    d = {"nombre_completo": "{{nombre}}", "rut": "{{rut}}", "correo": "{{correo}}", "contrasena": "123456", "rol": rol}
-    d.update(extra or {})
-    return d
 
 
 PASOS = [
@@ -190,7 +195,21 @@ PASOS = [
     p(C6, "Paciente reabre la conversación", "POST", "/api/chat/{{postulacionId}}/reabrir", quien="paciente"),
     p(C6, "Se puede volver a escribir", "POST", "/api/chat/{{postulacionId}}/mensajes", quien="estudiante", ok=201,
       json_={"contenido": "Listo, te espero el martes."}),
-    p(C6, "Avisos del paciente", "GET", "/api/avisos", quien="paciente", lista=True),
+    p(C6, "Estudiante propone la atención", "POST", "/api/citas", quien="estudiante", ok=201, json_=CITA, pre=PRE_FECHA_ATENCION,
+      guarda={"citaId": "id"}, campos={"estado": "Propuesta"},
+      descripcion="Día, hora y lugar se acuerdan dentro del chat: el estudiante propone y el paciente acepta."),
+    p(C6, "No se puede proponer una fecha pasada", "POST", "/api/citas", quien="estudiante", ok=422,
+      json_=dict(CITA, fecha_hora="2020-01-15T10:00:00")),
+    p(C6, "No se propone otra mientras hay una activa", "POST", "/api/citas", quien="estudiante", ok=409, json_=CITA),
+    p(C6, "El estudiante no responde su propia propuesta", "POST", "/api/citas/{{citaId}}/responder", quien="estudiante", ok=403,
+      json_={"accion": "aceptar"}),
+    p(C6, "Paciente acepta la atención", "POST", "/api/citas/{{citaId}}/responder", quien="paciente",
+      json_={"accion": "aceptar"}, campos={"estado": "Aceptada"}),
+    p(C6, "Avisos nuevos del paciente", "GET", "/api/avisos", quien="paciente", lista=True),
+    p(C6, "Panel con todos los avisos del paciente", "GET", "/api/avisos/todos", quien="paciente", lista=True,
+      descripcion="La campanita muestra los últimos 50 avisos, leídos o no."),
+    p(C6, "Borrar un aviso que no existe", "DELETE", "/api/avisos/999999", quien="paciente", ok=404),
+    p(C6, "Paciente borra todos sus avisos", "DELETE", "/api/avisos", quien="paciente", ok=204),
 
     # ------------------------------------------------------------------ 7. Panel de administración
     p(C7, "Admin ve el resumen", "GET", "/api/admin/resumen", quien="admin"),
@@ -279,11 +298,6 @@ def _item(paso):
     return {"name": paso["nombre"], "event": eventos, "request": req}
 
 
-def _numeros_sin_comillas(raw):
-    # En Postman los ids van como número: "{{solicitudId}}" se reemplaza por el valor tal cual.
-    return raw
-
-
 def generar():
     carpetas = {}
     for paso in PASOS:
@@ -340,6 +354,7 @@ def probar(base, admin_correo, admin_pass):
          "sufijo": str(random.randint(10**9, 10**10))}
     for k in ("rutPaciente", "rutEstudiante", "rutPaciente2"):
         v[k] = _rut()
+    v["fechaAtencion"] = (datetime.now() + timedelta(days=7)).strftime("%Y-%m-%dT15:30:00")
 
     def sub(x):
         if isinstance(x, str):
@@ -353,8 +368,6 @@ def probar(base, admin_correo, admin_pass):
     fallos, total = [], 0
     with httpx.Client(base_url=base, timeout=30) as c:
         for paso in PASOS:
-            if paso["pre"]:
-                pass  # el script de Postman equivale a los datos que ya generó este bloque
             # ids numéricos: se envían como número en JSON, igual que hace Postman al reemplazar la variable
             cuerpo = json.dumps(paso["json"]) if paso["json"] is not None else None
             if cuerpo:

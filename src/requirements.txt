@@ -9,13 +9,9 @@ bcrypt==3.2.2
 python-jose[cryptography]
 python-multipart
 httpx
-
 pypdfium2
 zxing-cpp
 pillow
 google-genai
 numpy
-python-dotenv
-PyYAML
-psycopg[binary]
 tzdata

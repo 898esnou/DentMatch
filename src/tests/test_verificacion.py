@@ -5,7 +5,7 @@ from app.documentos import (
     normalizar_documento, normalizar_documento_extranjero, normalizar_rut, variantes_guardadas,
 )
 from tests.conftest import (
-    PDF_VALIDO, PNG_VALIDO, REQUERIMIENTO, SOLICITUD, Sesion, crear_sesion, marcar_estado_verificacion,
+    PDF_VALIDO, PNG_VALIDO, REQUERIMIENTO, SOLICITUD, crear_sesion, marcar_estado_verificacion,
 )
 from tests.test_admin import _crear_admin
 

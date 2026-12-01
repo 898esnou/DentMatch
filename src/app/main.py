@@ -21,13 +21,12 @@ No hay una agenda aparte: el día, la hora y el lugar se acuerdan dentro del cha
 los propone y el paciente los acepta.
 La documentación interactiva de toda la API queda en /docs.
 
-Para correrlo (desde la carpeta del proyecto, porque el frontend se sirve con una ruta relativa):
-    uvicorn app.main:app --reload --port 8001
+Para correrlo (desde la carpeta src/, porque el frontend se sirve con una ruta relativa):
+    uvicorn app.main:app --reload --port 8001   (el puerto es libre: la página y la API comparten origen)
 """
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.database import Base, engine
@@ -46,14 +45,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="DentMatch", lifespan=lifespan)
 
-# El frontend se sirve desde el mismo origen; solo permitimos orígenes locales.
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://127.0.0.1:8001", "http://localhost:8001"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# No hace falta CORS: el frontend se sirve desde el mismo origen que la API (así que funciona en cualquier puerto).
 
 
 class StaticSinCache(StaticFiles):

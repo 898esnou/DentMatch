@@ -434,7 +434,6 @@ def test_la_atencion_no_agrega_consultas_al_hilo(paciente, estudiante):
     cita = _proponer(estudiante, pid).json()
     paciente.post(f"/api/citas/{cita['id']}/responder", json={"accion": "aceptar"})
     con_cita = consultas_del_hilo()
-    print("consultas del hilo:", sin_cita, "sin atención,", con_cita, "con atención")
     assert con_cita <= sin_cita   # la atención viaja en la misma consulta de la conversación
 
 

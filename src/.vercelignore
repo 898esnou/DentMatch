@@ -1,12 +1,9 @@
 # Lo que NO hace falta en producción (Vercel tiene un tope de 500 MB por función).
-Fase 1/
-Fase 2/
-Videos de Prueba/
 tests/
 scripts/
 migraciones/
+postman/
+pruebas/
 uploads/
 venv/
 .pytest_cache/
-Pruebas.md
-Instrucciones de Levantamiento.txt
