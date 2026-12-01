@@ -11,11 +11,14 @@ Estructura (app/routers/):
 - solicitudes.py, casos.py,         lo que publica el paciente y cómo lo ve el estudiante;
   estudiantes.py, busqueda.py       los estudiantes que ve el paciente y la búsqueda semántica
 - postulaciones.py                  el vínculo paciente <-> estudiante
-- chat.py, avisos.py                chat de coordinación (fecha, hora y lugar se acuerdan aquí)
+- chat.py, avisos.py                chat de coordinación y avisos de la campanita
+- citas.py                          la atención acordada dentro del chat (propuesta, respuesta, cancelación)
 - verificacion.py                   el estudiante sube su certificado de alumno regular
-- admin.py, admin_moderacion.py     panel de administración (verificaciones, reportes, cuentas)
+- admin.py, admin_moderacion.py,    panel de administración (verificaciones, reportes, cuentas e
+  admin_inasistencias.py            inasistencias a atenciones; un strike suma una advertencia)
 - resumen.py, catalogos.py          números de la cabecera y valores fijos
-No hay agenda de citas: el día y la hora se coordinan solo por el chat.
+No hay una agenda aparte: el día, la hora y el lugar se acuerdan dentro del chat (citas.py) y el estudiante
+los propone y el paciente los acepta.
 La documentación interactiva de toda la API queda en /docs.
 
 Para correrlo (desde la carpeta del proyecto, porque el frontend se sirve con una ruta relativa):

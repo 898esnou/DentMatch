@@ -43,10 +43,10 @@
       <button type="button" class="btn btn--primary" data-accion="nuevo-requerimiento">
         <span class="material-symbols-rounded">add</span> Publicar Requerimiento
       </button>
-      <a class="icon-btn" href="#mis-postulaciones" aria-label="Notificaciones">
+      <button type="button" class="icon-btn" id="btn-campana" aria-label="Notificaciones" title="Notificaciones">
         <span class="material-symbols-rounded">notifications</span>
         <span class="badge badge--red" id="badge-notificaciones" hidden>0</span>
-      </a>
+      </button>
       <button type="button" class="avatar avatar--boton" data-accion="editar-perfil" aria-label="Mi perfil" title="Mi perfil" data-usuario="iniciales">MR</button>
     </div>
   </header>
@@ -122,6 +122,9 @@
           <div>
             <h2 class="portal-section-title"><span class="material-symbols-rounded">hub</span> Casos Clínicos Disponibles para Asignación</h2>
           </div>
+          <button type="button" class="btn btn--soft btn--sm" data-actualizar title="Traer lo más reciente sin recargar la página">
+            <span class="material-symbols-rounded">refresh</span> Actualizar
+          </button>
         </div>
 
         <div class="tabs" id="tabs">
@@ -164,6 +167,9 @@
       <div class="panel__head">
         <h2><span class="material-symbols-rounded">handshake</span> Postulaciones con Pacientes</h2>
         <span class="chip-tag chip-tag--soft">Las que recibes y las que envías</span>
+        <button type="button" class="btn btn--soft btn--sm" data-actualizar title="Traer lo más reciente sin recargar la página">
+            <span class="material-symbols-rounded">refresh</span> Actualizar
+          </button>
       </div>
       <div class="panel__lista" id="lista-postulaciones"></div>
     </section>

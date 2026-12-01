@@ -5,6 +5,8 @@ Reglas:
 - Un mensaje bloqueado por insulto o acoso es una advertencia; las advertencias valen
   DIAS_ADVERTENCIAS días. Al llegar a MAX_ADVERTENCIAS la cuenta queda baneada y se crea un
   reporte automático para el administrador. Los mensajes "fuera de tema" solo avisan.
+- Un strike por inasistencia (decidido por un administrador, ver routers/admin_inasistencias.py) cuenta
+  como una advertencia más, con el mismo plazo y el mismo límite de MAX_ADVERTENCIAS.
 - Al banear, las postulaciones de esa persona se cancelan y a quienes tenían un
   vínculo con ella se les deja un aviso (sin contarles el motivo).
 - Las funciones NO hacen commit: lo hace quien las llama (así todo queda en una transacción).
@@ -15,7 +17,7 @@ from datetime import timedelta
 from typing import List, Optional
 
 from fastapi import HTTPException, status
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app import models
@@ -84,8 +86,35 @@ def avisar(db: Session, usuario_id: int, texto: str) -> None:
 
 
 # ---------------------------------------------------------------- advertencias
+def _strikes_vigentes(db: Session, ids: List[int]) -> dict:
+    """
+    Strikes por inasistencia que todavía cuentan: {paciente_id: cantidad}.
+    Cuentan los de los últimos DIAS_ADVERTENCIAS días. Cuando un administrador reactiva una cuenta
+    sancionada, lo anterior deja de contar (igual que las advertencias del chat): para no necesitar una
+    columna nueva, en una cuenta activa solo cuentan los strikes posteriores al último cambio de estado.
+    """
+    I, E = models.Inasistencia, models.EstadoCuenta
+    desde = ahora() - timedelta(days=DIAS_ADVERTENCIAS)
+    filas = (
+        db.query(I.paciente_id, func.count(I.id))
+        .outerjoin(E, E.usuario_id == I.paciente_id)
+        .filter(
+            I.paciente_id.in_(ids),
+            I.decision == "strike",
+            I.fecha_resolucion >= desde,
+            or_(E.usuario_id.is_(None), E.estado != "activo", I.fecha_resolucion >= E.actualizado_en),
+        )
+        .group_by(I.paciente_id)
+        .all()
+    )
+    return dict(filas)
+
+
 def contar_advertencias_varios(db: Session, usuario_ids) -> dict:
-    """Advertencias vigentes de varias cuentas en una sola consulta: {usuario_id: cantidad}."""
+    """
+    Advertencias vigentes de varias cuentas en una sola consulta: {usuario_id: cantidad}.
+    Suma los mensajes bloqueados por la moderación y los strikes por inasistencia.
+    """
     ids = list(usuario_ids)
     if not ids:
         return {}
@@ -100,20 +129,15 @@ def contar_advertencias_varios(db: Session, usuario_ids) -> dict:
         .group_by(models.Advertencia.usuario_id)
         .all()
     )
-    return dict(filas)
+    total = dict(filas)
+    for usuario_id, strikes in _strikes_vigentes(db, ids).items():
+        total[usuario_id] = total.get(usuario_id, 0) + strikes
+    return total
 
 
 def contar_advertencias(db: Session, usuario_id: int) -> int:
-    desde = ahora() - timedelta(days=DIAS_ADVERTENCIAS)
-    return (
-        db.query(models.Advertencia)
-        .filter(
-            models.Advertencia.usuario_id == usuario_id,
-            models.Advertencia.cuenta.is_(True),
-            models.Advertencia.fecha >= desde,
-        )
-        .count()
-    )
+    """Advertencias vigentes de una cuenta (mensajes bloqueados + strikes por inasistencia)."""
+    return contar_advertencias_varios(db, [usuario_id]).get(usuario_id, 0)
 
 
 @dataclass

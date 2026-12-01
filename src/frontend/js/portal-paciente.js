@@ -54,9 +54,6 @@ async function cargarResumen() {
   poner("stat-activas", r.solicitudes_activas);
   poner("stat-completados", r.tratamientos_completados);
   poner("stat-por-responder", r.notificaciones);
-  const badge = document.getElementById("badge-notificaciones");
-  badge.textContent = r.notificaciones;
-  badge.hidden = !r.notificaciones;
 }
 
 /* ---------- 3. PUBLICAR UNA SOLICITUD ---------- */
@@ -656,6 +653,14 @@ async function recargarTodo(seleccionarSolicitudId) {
   llenarSelectorSolicitud(seleccionarSolicitudId);
   await cargarEstudiantes();
 }
+
+/** Trae las solicitudes y postulaciones más recientes sin volver a hacer la búsqueda de estudiantes. */
+async function actualizarSolicitudes() {
+  await Promise.all([cargarSolicitudes(), cargarResumen()]);
+  llenarSelectorSolicitud();
+}
+
+document.querySelectorAll("[data-actualizar]").forEach((b) => enlazarActualizar(b, actualizarSolicitudes));
 
 /** Editar una solicitud abierta: permite corregir la descripción y la clasificación (tipo de tratamiento). */
 function editarSolicitud(id) {

@@ -152,6 +152,37 @@
 }
 .avisos-persistentes__item span:first-child { flex: 1; }
 .avisos-persistentes__item button { font-size: 18px; line-height: 1; color: var(--text-muted); }
+/* Un aviso nuevo se ve unos segundos y se desvanece solo (avisos.js lo quita al terminar; mismo tiempo que DESVANECER_MS). */
+.avisos-persistentes__item { transition: opacity 1.2s ease, transform 1.2s ease; }
+.avisos-persistentes__item--saliendo { opacity: 0; transform: translateY(-6px); pointer-events: none; }
+
+/* ---------- panel de la campanita: todos los avisos, cada uno con su × ---------- */
+.campana-panel {
+  position: fixed; top: 68px; right: 20px; z-index: 70; width: min(380px, calc(100vw - 24px));
+  max-height: min(70vh, 520px); display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  border-radius: var(--radius-md); box-shadow: 0 18px 40px -12px rgba(6, 42, 87, .4);
+}
+.campana-panel[hidden] { display: none; }
+.campana-panel__cabecera {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 12px 14px; border-bottom: 1px solid var(--border); font-size: 14px;
+}
+.campana-panel__limpiar { font-size: 12px; font-weight: 600; color: var(--secondary-dark); }
+.campana-panel__limpiar:hover { text-decoration: underline; }
+.campana-panel__lista { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
+.campana-panel__item {
+  display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px;
+  border-bottom: 1px solid var(--border); font-size: 13px; line-height: 1.4;
+}
+.campana-panel__item:last-child { border-bottom: 0; }
+.campana-panel__item > div { flex: 1; min-width: 0; }
+.campana-panel__item p { margin: 0 0 4px; overflow-wrap: anywhere; }
+.campana-panel__item small { color: var(--text-muted); font-size: 11px; }
+.campana-panel__item button { font-size: 18px; line-height: 1; color: var(--text-muted); }
+.campana-panel__item button:hover { color: var(--danger); }
+.campana-panel__vacio { margin: 0; padding: 22px 14px; text-align: center; font-size: 13px; color: var(--text-muted); }
+.campana-panel__vacio[hidden] { display: none; }
 
 /* ---------- contador de no leídos junto al enlace del menú ---------- */
 .chat-contador {

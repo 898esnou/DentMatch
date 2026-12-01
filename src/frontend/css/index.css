@@ -14,21 +14,26 @@
 /* ---------- 2. CABECERA ---------- */
 .site-header {
   display: flex; align-items: center; justify-content: space-between; gap: 20px;
-  padding: 14px 40px; background: var(--surface); border-bottom: 1px solid var(--border);
+  padding: 14px 40px; background: var(--nav-bg); color: var(--nav-texto);
   position: sticky; top: 0; z-index: 10;
+  box-shadow: 0 4px 16px -8px rgba(6, 42, 87, .6);
 }
 .site-header__brand { display: flex; align-items: center; gap: 16px; }
-.site-header__brand img { height: 46px; width: auto; display: block; }
-.site-header__brand span { font-size: 11px; font-weight: 600; letter-spacing: 1px; color: var(--text-muted); text-transform: uppercase; }
-/* menú igual al de los portales: barra gris con la opción activa en azul */
-.site-nav { display: flex; gap: 4px; padding: 5px; background: var(--panel-bg); border-radius: 14px; }
-.site-nav__link { padding: 9px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
-.site-nav__link:hover { background: #fff; }
-.site-nav__link--active { background: var(--primary); color: #fff; }
-.site-nav__link--active:hover { background: var(--primary); }
+/* el logo es azul y verde: sobre el fondo marino va en una pastilla blanca para que se vea completo */
+.site-header__brand img { height: 46px; width: auto; display: block; padding: 4px 6px; background: #fff; border-radius: 12px; }
+.site-header__brand span { font-size: 11px; font-weight: 600; letter-spacing: 1px; color: var(--nav-texto-suave); text-transform: uppercase; }
+/* menú igual al de los portales: barra translúcida con la opción activa en turquesa */
+.site-nav { display: flex; gap: 4px; padding: 5px; background: var(--nav-fondo-suave); border-radius: 14px; }
+.site-nav__link { padding: 9px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--nav-texto-suave); white-space: nowrap; }
+.site-nav__link:hover { background: var(--nav-fondo-suave); color: var(--nav-texto); }
+.site-nav__link--active { background: var(--nav-acento); color: var(--nav-sobre-acento); font-weight: 700; }
+.site-nav__link--active:hover { background: var(--nav-acento); color: var(--nav-sobre-acento); }
 .site-header__actions { display: flex; align-items: center; gap: 12px; }
-/* «Iniciar Sesión» es un botón como «Registrar», pero en el verde de la paleta de Paciente */
-.site-header__login { background: var(--secondary-dark); color: #fff; }
+/* «Iniciar Sesión» es un botón de contorno claro y «Registrar» el principal en turquesa */
+.site-header__login { background: transparent; color: var(--nav-texto); border: 1px solid var(--nav-borde); }
+.site-header__login:hover { background: var(--nav-fondo-suave); }
+.site-header__actions .btn--primary { background: var(--nav-acento); color: var(--nav-sobre-acento); box-shadow: none; }
+.site-header__actions .btn--primary:hover { filter: brightness(1.06); }
 
 /* ---------- 3. HERO ---------- */
 .container { max-width: 1180px; }

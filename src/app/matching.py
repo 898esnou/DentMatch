@@ -1,20 +1,20 @@
 """
 Puntaje de coincidencia entre un paciente y un estudiante (Historia 003 del backlog).
 
-Combina tres variables, cada una entre 0 y 1:
-  - procedimiento: qué tan parecida es la consulta al procedimiento que el estudiante
-    necesita realizar (viene de la búsqueda semántica),
-  - ubicación: 1 si el estudiante atiende en la comuna del paciente y menos mientras más
-    comunas los separan (0,6 / 0,4 / mínimo 0,3; ver app/comunas.py),
-  - disponibilidad: si coinciden los días y turnos que ambos declaran.
+Combina tres variables, cada una entre 0 y 1, en este orden de importancia:
+  1. procedimiento (55 %): si el estudiante necesita pacientes del tratamiento que se busca. Si no
+     coincide, el puntaje baja a menos de la mitad aunque lo demás calce. En la búsqueda con IA, una
+     coincidencia "alta" cuenta completa (1,0); una más débil, entre 0,7 y 1,0 (ver puntaje_procedimiento).
+  2. disponibilidad (25 %): qué parte de los días y turnos del paciente cubre el estudiante.
+  3. ubicación (20 %): 1 si atiende en la comuna del paciente y menos mientras más comunas los separan
+     (vecina 0,6; a dos comunas 0,3; más lejos 0; ver app/comunas.py).
 
-La ubicación y la disponibilidad se pueden cambiar con facilidad, así que pesan poco: un estudiante
-en una comuna cercana, o con horarios que coinciden solo en parte, apenas baja de puntaje. Solo se
-castiga de verdad cuando está muy lejos o cuando sus horarios no se parecen en nada (ver
-suavizar_ubicacion y suavizar_disponibilidad).
+Cómo se llega a 100: el tratamiento coincide (con coincidencia alta en la búsqueda), el estudiante cubre
+todos los días y turnos del paciente y atiende en su misma comuna. Con todo eso en orden pero otra comuna
+queda entre 80 y 92; con otro horario, entre 75 y 90; con otro tratamiento, bajo 45.
 
-Cuando falta un dato (comuna "Por definir", disponibilidad vacía) casi no se castiga: esa variable
-cuenta como neutra (0.8), para no dejar al final de la lista a quien simplemente no ha completado su perfil.
+Cuando falta un dato (comuna "Por definir", disponibilidad vacía) esa variable cuenta como casi neutra (0,8),
+para no dejar al final de la lista a quien simplemente no ha completado su perfil.
 
 Todo son funciones puras (sin base de datos ni API) para poder probarlas fácilmente.
 """
@@ -24,15 +24,18 @@ from typing import List, Optional, Set, Tuple
 from app.comunas import saltos_entre
 from app.texto import normalizar
 
-PESO_PROCEDIMIENTO = 0.5
-PESO_UBICACION = 0.3
-PESO_DISPONIBILIDAD = 0.2
+PESO_PROCEDIMIENTO = 0.55
+PESO_DISPONIBILIDAD = 0.25
+PESO_UBICACION = 0.20
 NEUTRO = 0.8
-# Puntaje de ubicación según cuántas comunas separan al paciente del estudiante.
-# Nunca baja de PUNTAJE_MINIMO_UBICACION cuando ambas comunas están informadas.
-PUNTAJE_POR_SALTOS = {0: 1.0, 1: 0.6, 2: 0.4}
-PUNTAJE_MINIMO_UBICACION = 0.3
-PUNTAJE_CERCANA = 0.4   # desde este puntaje se considera una comuna cercana
+# Puntaje de ubicación según cuántas comunas separan al paciente del estudiante (más lejos que eso: 0).
+PUNTAJE_POR_SALTOS = {0: 1.0, 1: 0.6, 2: 0.3}
+PUNTAJE_MINIMO_UBICACION = 0.0
+PUNTAJE_CERCANA = 0.3   # desde este puntaje (hasta dos comunas de distancia) se considera una comuna cercana
+# Búsqueda con IA: desde esta similitud la coincidencia cuenta completa; por debajo (hasta el umbral
+# de la búsqueda) cuenta entre PROCEDIMIENTO_MINIMO y 1.
+SIMILITUD_PLENA = 0.82   # igual a NIVEL_ALTO de busqueda_semantica.py ("alta")
+PROCEDIMIENTO_MINIMO = 0.7
 POR_PAGINA = 10
 
 DIAS = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
@@ -58,7 +61,7 @@ _CUALQUIERA = ("cualquier dia", "todos los dias", "cualquier horario", "flexible
 
 # ------------------------------------------------------------------ ubicación
 def puntaje_ubicacion(comuna_paciente: Optional[str], comuna_estudiante: Optional[str]) -> Optional[float]:
-    """1.0 misma comuna, 0.6 vecina, 0.4 a dos comunas, 0.3 más lejos; None si falta algún dato."""
+    """1.0 misma comuna, 0.6 vecina, 0.3 a dos comunas, 0 más lejos; None si falta algún dato."""
     a, b = normalizar(comuna_paciente), normalizar(comuna_estudiante)
     if a in _COMUNA_SIN_DATO or b in _COMUNA_SIN_DATO:
         return None
@@ -202,33 +205,29 @@ def puntaje_disponibilidad(texto_paciente: Optional[str], texto_estudiante: Opti
 
 
 # ------------------------------------------------------------------ procedimiento
-def puntaje_procedimiento(similitud: float, umbral: float) -> float:
-    """Lleva la similitud de la búsqueda (de `umbral` a 1) a una escala de 0 a 1."""
-    if similitud <= umbral:
+def puntaje_procedimiento(similitud: float, umbral: float, plena: float = SIMILITUD_PLENA) -> float:
+    """
+    Qué parte del peso del procedimiento se lleva un estudiante en la búsqueda con IA (0 a 1).
+    Por debajo del umbral la consulta no se parece (0). Desde `plena` (coincidencia "alta") cuenta completa;
+    en medio sube de PROCEDIMIENTO_MINIMO a 1. Así una coincidencia alta puede llegar al 100 % del puntaje.
+    """
+    if similitud < umbral:
         return 0.0
-    return min((similitud - umbral) / (1.0 - umbral), 1.0)
+    if similitud >= plena:
+        return 1.0
+    return PROCEDIMIENTO_MINIMO + (1.0 - PROCEDIMIENTO_MINIMO) * (similitud - umbral) / (plena - umbral)
 
 
 # ------------------------------------------------------------------ puntaje final
-def suavizar_ubicacion(ubicacion: float) -> float:
-    """Una comuna cercana (hasta 2 comunas de distancia) casi no resta: 1.0 -> 1.0, 0.6 -> 0.8, 0.4 -> 0.7.
-    Solo se castiga de verdad cuando está lejos (0.3)."""
-    return 0.5 + 0.5 * ubicacion if ubicacion >= PUNTAJE_CERCANA else ubicacion
-
-
-def suavizar_disponibilidad(disponibilidad: float) -> float:
-    """Los horarios que coinciden en parte casi no restan (0.5 -> 0.8). Solo se castiga de verdad
-    cuando no coincide nada (0 -> 0)."""
-    return 0.0 if disponibilidad <= 0 else 0.6 + 0.4 * disponibilidad
-
-
 def calcular_puntaje(
     procedimiento: float, ubicacion: Optional[float], disponibilidad: Optional[float]
 ) -> int:
-    """Puntaje de coincidencia de 0 a 100 (los datos que faltan cuentan como casi neutros).
-    Recibe la ubicación y la disponibilidad "crudas"; aquí se suavizan para que pesen poco."""
-    u = NEUTRO if ubicacion is None else suavizar_ubicacion(ubicacion)
-    d = NEUTRO if disponibilidad is None else suavizar_disponibilidad(disponibilidad)
+    """
+    Puntaje de coincidencia de 0 a 100: procedimiento 55 %, disponibilidad 25 %, ubicación 20 %.
+    Los datos que faltan (None) cuentan como casi neutros (NEUTRO).
+    """
+    u = NEUTRO if ubicacion is None else ubicacion
+    d = NEUTRO if disponibilidad is None else disponibilidad
     total = PESO_PROCEDIMIENTO * procedimiento + PESO_UBICACION * u + PESO_DISPONIBILIDAD * d
     return round(100 * total)
 

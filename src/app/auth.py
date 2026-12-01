@@ -79,7 +79,7 @@ def get_current_user(
 def exigir_estudiante_verificado(usuario: models.Usuario) -> None:
     """
     Un estudiante solo puede interactuar con pacientes (postular, responder,
-    agendar, publicar requerimientos) cuando su certificado fue verificado.
+    proponer una atención en el chat, publicar requerimientos) cuando su certificado fue verificado.
     Los pacientes no pasan por esta regla. Sin verificar puede seguir
     entrando y viendo los casos disponibles.
     """

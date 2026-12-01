@@ -266,11 +266,23 @@
     return { ok: true };
   }
 
-  // "2026-12-03T15:00" en la hora local del navegador (formato que pide el campo de fecha y hora).
-  function fechaLocalMasHoras(horas) {
-    const f = new Date(Date.now() + horas * 3600000);
-    const dos = (n) => String(n).padStart(2, "0");
-    return `${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())}T${dos(f.getHours())}:${dos(f.getMinutes())}`;
+  const dos = (n) => String(n).padStart(2, "0");
+
+  // "2026-12-03": el día de hoy en la hora local del navegador (el calendario no deja elegir días pasados).
+  function fechaDeHoy() {
+    const f = new Date();
+    return `${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())}`;
+  }
+
+  // La hora se escribe a mano. Acepta "15:30", "15.30", "1530" o "9" (= 09:00); devuelve "HH:MM" o null si no es válida.
+  function normalizarHora(texto) {
+    const t = String(texto || "").trim().replace(".", ":");
+    const m = /^(\d{1,2})(?::?(\d{2}))?$/.exec(t);
+    if (!m) return null;
+    const horas = Number(m[1]);
+    const minutos = m[2] === undefined ? 0 : Number(m[2]);
+    if (horas > 23 || minutos > 59) return null;
+    return `${dos(horas)}:${dos(minutos)}`;
   }
 
   function proponerAtencion() {
@@ -281,11 +293,18 @@
       descripcion: "Propón el día, la hora y el lugar. El paciente debe aceptar para que quede por escrito.",
       textoBoton: "Enviar propuesta",
       campos: [
-        { nombre: "fecha_hora", etiqueta: "Día y hora", tipo: "datetime-local", requerido: true, min: fechaLocalMasHoras(1) },
-        { nombre: "lugar", etiqueta: "Lugar", tipo: "text", requerido: true, maxlength: 150, placeholder: "Ej: Clínica Duoc UC, box 3" },
+        { nombre: "fecha", etiqueta: "Día", tipo: "date", requerido: true, min: fechaDeHoy() },
+        { nombre: "hora", etiqueta: "Hora", tipo: "text", requerido: true, maxlength: 5, placeholder: "Ej: 15:30", ayuda: "Escríbela en formato de 24 horas (por ejemplo 09:00 o 15:30)." },
+        { nombre: "lugar", etiqueta: "Lugar", tipo: "text", requerido: true, maxlength: 150, placeholder: "Ej: Clínica Duoc UC, piso 2" },
         { nombre: "descripcion", etiqueta: "Nota (opcional)", tipo: "textarea", maxlength: 300, placeholder: "Ej: Primera sesión, trae tu cédula" },
       ],
-      onEnviar: (v) => accionCita("/api/citas", { postulacion_id: id, fecha_hora: v.fecha_hora, lugar: v.lugar, descripcion: v.descripcion }, "Propuesta enviada."),
+      onEnviar: (v) => {
+        const hora = normalizarHora(v.hora);
+        if (!hora) return { ok: false, error: "Escribe la hora con números, por ejemplo 15:30." };
+        const fechaHora = `${v.fecha}T${hora}`;
+        if (new Date(fechaHora) <= new Date()) return { ok: false, error: "Esa fecha y hora ya pasaron. Elige una futura." };
+        return accionCita("/api/citas", { postulacion_id: id, fecha_hora: fechaHora, lugar: v.lugar, descripcion: v.descripcion }, "Propuesta enviada.");
+      },
     });
   }
 
@@ -323,7 +342,7 @@
         titulo: "El paciente no asistió",
         descripcion: "Se avisará al paciente y un administrador revisará el caso. Hazlo solo si no llegó ni canceló.",
         textoBoton: "Informar inasistencia",
-        campos: [{ nombre: "nota", etiqueta: "Nota (opcional)", tipo: "textarea", maxlength: 300, placeholder: "Ej: Esperé 30 minutos en el box" }],
+        campos: [{ nombre: "nota", etiqueta: "Nota (opcional)", tipo: "textarea", maxlength: 300, placeholder: "Ej: Esperé 30 minutos en la clínica" }],
         onEnviar: (v) => accionCita(`${base}/no-asistio`, { nota: v.nota }, "Inasistencia informada."),
       });
     }

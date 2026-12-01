@@ -159,7 +159,7 @@
     abrirFormulario({
       titulo: strike ? "Dar strike" : "Descartar inasistencia",
       descripcion: strike
-        ? `Se registra un strike para ${nombre} y recibe un aviso. No suspende la cuenta por sí solo: si corresponde, usa Cuentas.`
+        ? `Se registra un strike para ${nombre}: cuenta como una advertencia (se ve en Cuentas) y recibe un aviso. Al llegar a 3 en 30 días, la cuenta se banea automáticamente.`
         : `No se registra ningún strike. ${nombre} recibe un aviso de que se revisó y se descartó.`,
       textoBoton: strike ? "Dar strike" : "Descartar",
       campos: [{ nombre: "nota", etiqueta: "Nota interna (opcional)", tipo: "textarea", maxlength: 500 }],

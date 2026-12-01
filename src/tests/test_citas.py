@@ -257,6 +257,7 @@ def test_marcar_realizada_solo_despues_de_la_hora(paciente, estudiante):
 
 def test_completar_el_tratamiento_deja_la_atencion_como_realizada(paciente, estudiante):
     pid, cita_id = _acordada(paciente, estudiante)
+    _mover(cita_id, _en(-2))                      # la hora acordada ya pasó
     assert estudiante.post(f"/api/postulaciones/{pid}/completar").status_code == 200
     assert _hilo(paciente, pid)["cita"]["estado"] == "Realizada"
 
@@ -269,7 +270,27 @@ def test_cancelar_la_postulacion_cierra_la_atencion(paciente, estudiante):
         estado = db.get(models.Cita, cita_id).estado
     finally:
         db.close()
-    assert estado == "Cancelada"
+    assert estado == "Cancelada paciente"     # la canceló el paciente: el chat no debe decir "por el estudiante"
+
+
+def _estado_cita(cita_id):
+    db = SessionLocal()
+    try:
+        return db.get(models.Cita, cita_id).estado
+    finally:
+        db.close()
+
+
+def test_si_el_estudiante_cancela_la_postulacion_la_atencion_queda_cancelada_por_el_estudiante(paciente, estudiante):
+    pid, cita_id = _acordada(paciente, estudiante)
+    assert estudiante.post(f"/api/postulaciones/{pid}/cancelar").status_code == 200
+    assert _estado_cita(cita_id) == "Cancelada"
+
+
+def test_completar_con_una_atencion_futura_la_cancela_y_no_la_da_por_realizada(paciente, estudiante):
+    pid, cita_id = _acordada(paciente, estudiante)          # dentro de 48 horas
+    assert estudiante.post(f"/api/postulaciones/{pid}/completar").status_code == 200
+    assert _estado_cita(cita_id) == "Cancelada"
 
 
 # ---------------------------------------------------------------- explicación del paciente
@@ -341,6 +362,51 @@ def test_descartar_no_cuenta_como_strike(client, paciente, estudiante):
     assert "descartó" in " ".join(_avisos(paciente))
 
 
+def _dar_strike(admin, paciente, estudiante, pid, primera_cita=None):
+    """Una inasistencia más del paciente en la misma conversación y el strike del administrador."""
+    if primera_cita is None:
+        cita = _proponer(estudiante, pid).json()
+        paciente.post(f"/api/citas/{cita['id']}/responder", json={"accion": "aceptar"})
+        primera_cita = cita["id"]
+    _mover(primera_cita, _en(-2))
+    assert estudiante.post(f"/api/citas/{primera_cita}/no-asistio", json={}).status_code == 200
+    item = [i for i in admin.get("/api/admin/inasistencias").json()][0]
+    return admin.post(f"/api/admin/inasistencias/{item['id']}/resolver", json={"decision": "strike"})
+
+
+def test_cada_strike_suma_una_advertencia_en_cuentas_y_el_tercero_banea(client, paciente, estudiante):
+    pid, cita_id = _acordada(paciente, estudiante)
+    admin = crear_admin(client)
+
+    assert _dar_strike(admin, paciente, estudiante, pid, cita_id).status_code == 200
+    cuenta = [c for c in admin.get("/api/admin/cuentas").json() if c["rol"] == "paciente"][0]
+    assert cuenta["advertencias"] == 1 and cuenta["estado_cuenta"] == "activo"
+    assert "llevas 1 de 3" in " ".join(_avisos(paciente))
+
+    assert _dar_strike(admin, paciente, estudiante, pid).status_code == 200
+    cuenta = [c for c in admin.get("/api/admin/cuentas").json() if c["id"] == cuenta["id"]][0]
+    assert cuenta["advertencias"] == 2 and cuenta["estado_cuenta"] == "activo"
+
+    assert _dar_strike(admin, paciente, estudiante, pid).status_code == 200
+    cuenta = [c for c in admin.get("/api/admin/cuentas").json() if c["id"] == cuenta["id"]][0]
+    assert cuenta["advertencias"] == 3 and cuenta["estado_cuenta"] == "baneado"
+    assert paciente.get("/api/me").status_code == 403                      # la cuenta quedó bloqueada
+    reportes = admin.get("/api/admin/reportes").json()
+    assert any("strikes por inasistencia" in (r.get("motivo") or "") for r in reportes)
+
+
+def test_al_reactivar_la_cuenta_los_strikes_anteriores_dejan_de_contar(client, paciente, estudiante):
+    pid, cita_id = _acordada(paciente, estudiante)
+    admin = crear_admin(client)
+    _dar_strike(admin, paciente, estudiante, pid, cita_id)
+    _dar_strike(admin, paciente, estudiante, pid)
+    _dar_strike(admin, paciente, estudiante, pid)
+    cuenta = [c for c in admin.get("/api/admin/cuentas").json() if c["rol"] == "paciente"][0]
+    assert admin.post(f"/api/admin/cuentas/{cuenta['id']}/levantar-sancion").status_code == 200
+    cuenta = [c for c in admin.get("/api/admin/cuentas").json() if c["id"] == cuenta["id"]][0]
+    assert cuenta["estado_cuenta"] == "activo" and cuenta["advertencias"] == 0
+
+
 def test_solo_el_admin_gestiona_inasistencias(paciente, estudiante):
     assert paciente.get("/api/admin/inasistencias").status_code == 403
     assert estudiante.post("/api/admin/inasistencias/1/resolver", json={"decision": "strike"}).status_code == 403
@@ -370,3 +436,34 @@ def test_la_atencion_no_agrega_consultas_al_hilo(paciente, estudiante):
     con_cita = consultas_del_hilo()
     print("consultas del hilo:", sin_cita, "sin atención,", con_cita, "con atención")
     assert con_cita <= sin_cita   # la atención viaja en la misma consulta de la conversación
+
+
+# ---------------------------------------------------------------- panel de la campanita (avisos)
+
+def test_los_avisos_quedan_en_el_panel_hasta_que_la_persona_los_borra(paciente, estudiante):
+    pid, _ = _acordada(paciente, estudiante)
+    estudiante.post(f"/api/postulaciones/{pid}/cancelar")
+    assert _avisos(paciente)                                      # el aviso flotante se entrega una sola vez
+    assert _avisos(paciente) == []
+    todos = paciente.get("/api/avisos/todos").json()               # pero el panel los sigue mostrando
+    assert todos and paciente.get("/api/avisos/todos").json() == todos
+
+    assert paciente.delete(f"/api/avisos/{todos[0]['id']}").status_code == 204
+    assert all(a["id"] != todos[0]["id"] for a in paciente.get("/api/avisos/todos").json())
+    assert paciente.delete(f"/api/avisos/{todos[0]['id']}").status_code == 404
+
+
+def test_nadie_puede_borrar_los_avisos_de_otra_persona(paciente, estudiante):
+    pid, _ = _acordada(paciente, estudiante)
+    estudiante.post(f"/api/postulaciones/{pid}/cancelar")
+    ajeno = paciente.get("/api/avisos/todos").json()[0]
+    assert estudiante.delete(f"/api/avisos/{ajeno['id']}").status_code == 404
+    assert paciente.get("/api/avisos/todos").json()
+
+
+def test_borrar_todos_los_avisos_vacia_el_panel(paciente, estudiante):
+    pid, _ = _acordada(paciente, estudiante)
+    estudiante.post(f"/api/postulaciones/{pid}/cancelar")
+    assert paciente.get("/api/avisos/todos").json()
+    assert paciente.delete("/api/avisos").status_code == 204
+    assert paciente.get("/api/avisos/todos").json() == []

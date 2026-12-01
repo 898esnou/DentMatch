@@ -3,6 +3,7 @@
    - esc(texto): escapa texto antes de meterlo en innerHTML
    - mostrarAviso(texto, esError): mensaje flotante breve
    - poner(id, texto), iniciales(nombre)
+   - enlazarActualizar(boton, recargar): botón "Actualizar" con el ícono girando mientras carga
    - conVerMas(...): lista con botón "Mostrar más / menos"
    - claseEstado(estado): color del chip según el estado
    No depende de ningún otro archivo.
@@ -24,6 +25,26 @@ function mostrarAviso(texto, esError = false) {
   aviso.textContent = texto;
   document.body.appendChild(aviso);
   setTimeout(() => aviso.remove(), 3500);
+}
+
+/**
+ * Botón "Actualizar": al hacer clic corre `recargar`, hace girar el ícono mientras carga y avisa si falla.
+ * Sirve para traer lo más reciente (casos nuevos, respuestas...) sin recargar toda la página.
+ */
+function enlazarActualizar(boton, recargar) {
+  boton.addEventListener("click", async () => {
+    if (boton.disabled) return;
+    boton.disabled = true;
+    boton.classList.add("btn-actualizar--cargando");
+    try {
+      await recargar();
+    } catch (e) {
+      mostrarAviso("No se pudo actualizar. Intenta de nuevo.", true);
+    } finally {
+      boton.disabled = false;
+      boton.classList.remove("btn-actualizar--cargando");
+    }
+  });
 }
 
 /** Escribe texto plano dentro del elemento con ese id. */

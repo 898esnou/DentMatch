@@ -41,7 +41,7 @@ _PALABRA_SUELTA = re.compile(_PALABRA)
 _CORTAN_NOMBRE = {
     "y", "e", "o", "u", "pero", "porque", "que", "tengo", "tiene", "soy", "es", "estoy", "esta", "vivo", "vive", "necesito",
     "quiero", "busco", "me", "mi", "mis", "te", "se", "le", "la", "el", "los", "las", "un", "una", "con", "sin", "por", "para",
-    "asi", "así", "tambien", "también", "desde", "hace", "tengo", "duele", "dolor", "años", "anos", "en", "al", "a",
+    "asi", "así", "tambien", "también", "desde", "hace", "duele", "dolor", "años", "anos", "en", "al", "a",
 }
 _CONECTORES_NOMBRE = {"de", "del"}
 # "Soy Juan": solo si la palabra siguiente empieza con mayúscula (para no tocar "soy alérgico").

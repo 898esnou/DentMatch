@@ -172,13 +172,20 @@ def interpretar_respuesta(respuesta: str) -> Optional[str]:
 
 # Mensajes cortos de coordinación ("¿a qué hora podríamos juntarnos?"): no necesitan que los revise la IA.
 # Así no se bloquean por error y, además, el texto ni siquiera sale hacia Gemini.
-LARGO_MAXIMO_COORDINACION = 120
+# El atajo es deliberadamente estrecho: solo pasan mensajes que hablan de día, hora o lugar de la atención.
+# Palabras muy comunes ("puedo", "cuando", "cambiar"...) NO bastan: un insulto las puede traer.
+LARGO_MAXIMO_COORDINACION = 100
 _COORDINACION = re.compile(
-    r"\b(?:a que hora|que hora|que dia|cuando|hora|horario|dia|cita|sesion|atencion|control|turno|"
-    r"juntarnos|juntamos|juntemos|vernos|vemos|encontrarnos|encontramos|nos vemos|llegar|llego|clinica|"
-    r"facultad|universidad|sede|box|sala|consulta|confirmo|confirmar|reagendar|cambiar|atrasar|adelantar|"
-    r"manana|tarde|lunes|martes|miercoles|jueves|viernes|sabado|disponible|disponibilidad|puedo|podria|podriamos|"
-    r"podemos|te acomoda|le acomoda)\b"
+    r"\b(?:a que hora|que hora|que dia|hora|horario|cita|sesion|atencion|control|turno|"
+    r"juntarnos|juntamos|juntemos|vernos|nos vemos|encontrarnos|llegar|llego|clinica|"
+    r"facultad|sede|sala|piso|confirmo|confirmar|reagendar|atrasar|adelantar|"
+    r"manana|tarde|lunes|martes|miercoles|jueves|viernes|sabado|te acomoda|le acomoda)\b"
+)
+# Tono de reclamo o insulto: aunque el mensaje hable de la hora, lo revisa la IA.
+_TONO_NEGATIVO = re.compile(
+    r"\b(?:inutil|inutiles|estupid[oa]s?|idiota|imbecil|tont[oa]s?|bruto|bruta|burro|burra|mal[oa]?s?|pesim[oa]s?|"
+    r"horrible|asco|verguenza|culpa|nunca|siempre|jamas|no sabes|no sirves|no sirve|incompetente|mentiros[oa]|"
+    r"flojo|floja|reclamo|quejar|denunci\w*|demand\w*|cobr\w*|pagar|plata|dinero)\b"
 )
 # Si aparece algo de esto, el mensaje sí se le consulta a la IA aunque parezca de coordinación.
 _PALABRAS_DE_RIESGO = re.compile(
@@ -194,6 +201,7 @@ def es_coordinacion_simple(texto: str) -> bool:
         len(t) <= LARGO_MAXIMO_COORDINACION
         and bool(_COORDINACION.search(t))
         and not _PALABRAS_DE_RIESGO.search(t)
+        and not _TONO_NEGATIVO.search(t)
     )
 
 

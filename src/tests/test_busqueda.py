@@ -181,29 +181,29 @@ def test_no_marca_urgencia_en_consultas_comunes(texto):
 # ------------------------------------------------------------------ puntaje de coincidencia
 def test_puntaje_de_ubicacion():
     assert puntaje_ubicacion("Recoleta", " recoleta ") == 1.0
-    assert puntaje_ubicacion("Recoleta", "Ñuñoa") == 0.4  # a dos comunas (por Providencia o Santiago)
+    assert puntaje_ubicacion("Recoleta", "Ñuñoa") == 0.3  # a dos comunas (por Providencia o Santiago)
     assert puntaje_ubicacion("Recoleta", "Por definir") is None  # el estudiante aún no la completó
     assert puntaje_ubicacion(None, "Recoleta") is None
     assert puntaje_ubicacion("Ñuñoa", "nunoa") == 1.0  # ignora tildes y mayúsculas
 
 
-def test_la_ubicacion_baja_con_la_distancia_pero_nunca_de_0_3():
+def test_la_ubicacion_baja_con_la_distancia():
     assert puntaje_ubicacion("Estación Central", "Estación Central") == 1.0
     assert puntaje_ubicacion("Estación Central", "Santiago") == 0.6      # vecinas
     assert puntaje_ubicacion("santiago", "estacion central") == 0.6      # en ambos sentidos
-    assert puntaje_ubicacion("Estación Central", "Providencia") == 0.4   # a dos comunas
-    assert puntaje_ubicacion("Estación Central", "Puente Alto") == 0.3   # lejos: mínimo
-    assert puntaje_ubicacion("Estación Central", "Til Til") == 0.3       # periferia lejana
-    assert puntaje_ubicacion("Estación Central", "Lampa") == 0.4         # periferia a dos comunas (por Pudahuel)
+    assert puntaje_ubicacion("Estación Central", "Providencia") == 0.3   # a dos comunas
+    assert puntaje_ubicacion("Estación Central", "Puente Alto") == 0.0   # lejos: no suma
+    assert puntaje_ubicacion("Estación Central", "Til Til") == 0.0       # periferia lejana
+    assert puntaje_ubicacion("Estación Central", "Lampa") == 0.3         # periferia a dos comunas (por Pudahuel)
     assert puntaje_ubicacion("Pudahuel", "Curacaví") == 0.6              # periferia vecina
-    assert puntaje_ubicacion("Estación Central", "Comuna Inventada") == 0.3  # desconocida: mínimo
+    assert puntaje_ubicacion("Estación Central", "Comuna Inventada") == 0.0  # desconocida: no suma
     assert puntaje_ubicacion("Estación Central", "Por definir") is None  # sin dato: neutro
     # Misma comuna > vecina > lejana, y se nota en el puntaje final.
-    assert calcular_puntaje(0.6, 1.0, None) > calcular_puntaje(0.6, 0.6, None) > calcular_puntaje(0.6, 0.3, None)
+    assert calcular_puntaje(0.6, 1.0, None) > calcular_puntaje(0.6, 0.6, None) > calcular_puntaje(0.6, 0.0, None)
     assert motivos_de_coincidencia("Endodoncia", 0.6, None) == [
         "Necesita pacientes de Endodoncia", "Atiende en una comuna cercana",
     ]
-    assert motivos_de_coincidencia("Endodoncia", 0.3, None) == ["Necesita pacientes de Endodoncia"]
+    assert motivos_de_coincidencia("Endodoncia", 0.0, None) == ["Necesita pacientes de Endodoncia"]
 
 
 def test_interpretar_disponibilidad():
@@ -228,16 +228,17 @@ def test_puntaje_de_disponibilidad():
 
 
 def test_puntaje_de_procedimiento_se_lleva_a_cero_uno():
-    assert puntaje_procedimiento(0.75, 0.75) == 0.0
-    assert puntaje_procedimiento(0.7, 0.75) == 0.0
-    assert puntaje_procedimiento(0.875, 0.75) == pytest.approx(0.5)
-    assert puntaje_procedimiento(1.0, 0.75) == 1.0
+    assert puntaje_procedimiento(0.70, 0.75) == 0.0                              # no se parece
+    assert puntaje_procedimiento(0.75, 0.75) == pytest.approx(0.7)               # recién pasa el umbral
+    assert puntaje_procedimiento(0.785, 0.75) == pytest.approx(0.85)             # a mitad de camino
+    assert puntaje_procedimiento(0.82, 0.75) == 1.0                              # coincidencia "alta": completa
+    assert puntaje_procedimiento(0.95, 0.75) == 1.0
 
 
 def test_puntaje_final_y_orden():
     assert calcular_puntaje(1.0, 1.0, 1.0) == 100
     assert calcular_puntaje(0.0, 0.0, 0.0) == 0
-    assert calcular_puntaje(1.0, None, None) == 90            # lo que falta cuenta como casi neutro (0.8)
+    assert calcular_puntaje(1.0, None, None) == 91            # lo que falta cuenta como casi neutro (0.8)
     coincide = calcular_puntaje(0.6, 1.0, 1.0)
     desconocido = calcular_puntaje(0.6, None, None)
     distinto = calcular_puntaje(0.6, 0.0, 0.0)
@@ -314,7 +315,7 @@ def test_los_estudiantes_se_ordenan_por_puntaje(paciente, falsa_busqueda):
     sin_datos = crear_estudiante(3, comuna="Por definir", disponibilidad=None)
     r = paciente.post("/api/busqueda", json={"texto": "quiero limpiarme los dientes"}).json()
     assert [e["id"] for e in r["estudiantes"]] == [ideal, sin_datos, lejos]
-    assert [e["puntaje"] for e in r["estudiantes"]] == [80, 70, 51]
+    assert [e["puntaje"] for e in r["estudiantes"]] == [100, 91, 61]
     assert "Atiende en tu comuna" in r["estudiantes"][0]["motivos"]
 
 

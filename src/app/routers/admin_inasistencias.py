@@ -5,8 +5,9 @@ Panel de administración: inasistencias de pacientes a atenciones acordadas (sol
 - POST /api/admin/inasistencias/{id}/resolver               {decision: strike|descartar, nota?}
 
 El administrador ve lo que dijo el estudiante y la explicación del paciente (si la escribió) y decide si cuenta
-como strike. Un strike solo queda registrado: no suspende ni banea por sí solo (para eso están las herramientas
-de Cuentas). El paciente recibe un aviso con la decisión.
+como strike. Un strike suma una advertencia a la cuenta del paciente (se ve en Cuentas, junto a las del chat):
+al llegar a 3 en 30 días la cuenta se banea y se crea un reporte automático. El paciente recibe un aviso con
+la decisión.
 """
 from typing import List
 
@@ -22,7 +23,6 @@ from app.citas_reglas import texto_fecha
 from app.database import get_db
 from app.schemas_dominio import DecisionInasistenciaIn, InasistenciaAdminOut
 from app.servicios import ahora
-from app.utils import nombre_corto
 
 router = APIRouter(prefix="/api/admin/inasistencias", tags=["admin: inasistencias"])
 
@@ -76,9 +76,10 @@ def listar(
 ):
     if estado not in ESTADOS_REPORTE:
         raise HTTPException(status_code=422, detail="Estado inválido")
-    I = models.Inasistencia
-    orden = I.fecha_creacion.asc() if estado == "Pendiente" else I.fecha_resolucion.desc()
-    filas = _consulta(db).filter(I.estado == estado).order_by(orden).limit(MAX_FILAS).all()
+    orden = (
+        models.Inasistencia.fecha_creacion.asc() if estado == "Pendiente" else models.Inasistencia.fecha_resolucion.desc()
+    )
+    filas = _consulta(db).filter(models.Inasistencia.estado == estado).order_by(orden).limit(MAX_FILAS).all()
     contadores = _contadores(db, [i.paciente_id for i in filas])
     return [_salida(i, contadores) for i in filas]
 
@@ -101,13 +102,26 @@ def resolver(
 
     fecha = texto_fecha(i.cita.fecha_hora)
     if datos.decision == "strike":
-        texto = (
-            f"Un administrador revisó tu inasistencia del {fecha} y registró un strike. "
-            "Presentarte a lo acordado, o cancelar con al menos 1 hora de anticipación, evita nuevas sanciones."
-        )
+        db.flush()   # para que este strike ya cuente en el total
+        total = sanciones.contar_advertencias(db, i.paciente_id)
+        if total >= sanciones.MAX_ADVERTENCIAS and sanciones.cuenta_activa(db, i.paciente_id):
+            sanciones.aplicar_baneo(db, i.paciente)
+            sanciones.crear_reporte(
+                db, postulacion=i.cita.postulacion, reportado=i.paciente, reportante=None, origen="automatico",
+                motivo=f"Llegó a {sanciones.MAX_ADVERTENCIAS} advertencias en {sanciones.DIAS_ADVERTENCIAS} días "
+                       "(incluye strikes por inasistencia a atenciones acordadas).",
+            )
+        else:
+            sanciones.avisar(db, i.paciente_id, (
+                f"Un administrador revisó tu inasistencia del {fecha} y registró un strike: ahora llevas {total} de "
+                f"{sanciones.MAX_ADVERTENCIAS} advertencias. Con {sanciones.MAX_ADVERTENCIAS} la cuenta se bloquea. "
+                "Presentarte a lo acordado, o cancelar con al menos 1 hora de anticipación, evita nuevas sanciones."
+            ))
     else:
-        texto = f"Un administrador revisó tu inasistencia del {fecha} y la descartó. No se registró ningún strike."
-    sanciones.avisar(db, i.paciente_id, texto)
+        sanciones.avisar(
+            db, i.paciente_id,
+            f"Un administrador revisó tu inasistencia del {fecha} y la descartó. No se registró ningún strike.",
+        )
     try:
         db.commit()
     except IntegrityError:

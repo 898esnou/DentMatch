@@ -1,8 +1,9 @@
 """
 Reglas de negocio compartidas entre routers (para que no se dupliquen).
 """
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Iterable, Tuple
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session
@@ -58,14 +59,24 @@ def ahora() -> datetime:
     return datetime.now()
 
 
+# Zona horaria de Chile. Si el sistema no tiene la base de zonas (en Windows hace falta el paquete tzdata,
+# que está en requirements.txt) se usa UTC-3, el horario de verano, que es el más común.
+try:
+    ZONA_CHILE = ZoneInfo("America/Santiago")
+except ZoneInfoNotFoundError:
+    ZONA_CHILE = timezone(timedelta(hours=-3))
+
+
 def ahora_chile() -> datetime:
     """
     Hora actual de Chile, sin zona horaria. Las atenciones acordadas en el chat se escriben con la hora
     de la pared de Chile, así que se comparan contra esta hora (el servidor de Vercel corre en UTC).
     """
-    try:
-        from zoneinfo import ZoneInfo
-        return datetime.now(ZoneInfo("America/Santiago")).replace(tzinfo=None)
-    except Exception:  # sin base de zonas horarias: UTC-3 (horario de verano, el más común)
-        from datetime import timedelta
-        return datetime.utcnow() - timedelta(hours=3)
+    return datetime.now(ZONA_CHILE).replace(tzinfo=None)
+
+
+def a_hora_chile(fecha: datetime) -> datetime:
+    """Pasa una fecha con zona horaria a la hora de Chile; una fecha sin zona ya se considera hora de Chile."""
+    if fecha.tzinfo is None:
+        return fecha
+    return fecha.astimezone(ZONA_CHILE).replace(tzinfo=None)

@@ -87,6 +87,31 @@ def test_con_senales_de_riesgo_si_se_consulta_a_la_ia(texto, monkeypatch):
     assert moderacion.requiere_ia(texto)
 
 
+@pytest.mark.parametrize("texto", [
+    "eres un inútil, llegaste tarde otra vez",
+    "no sabes nada, a qué hora piensas llegar",
+    "puedo cancelar? no me sirve para nada tu horario, qué mal trabajas",
+    "siempre llegas tarde a la hora que sea",
+    "puedo cambiar de estudiante, no sabes lo que haces",
+])
+def test_un_reclamo_con_palabras_de_hora_igual_se_revisa_con_la_ia(texto, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "clave-de-prueba")
+    monkeypatch.setenv("MODERACION_IA", "1")
+    assert not moderacion.es_coordinacion_simple(texto)
+    assert moderacion.requiere_ia(texto)
+
+
+@pytest.mark.parametrize("texto", [
+    "puedo cambiar de plan, gracias",
+    "cuando termina todo esto ya no te hablo",
+    "podemos hablar de algo más",
+])
+def test_las_palabras_comunes_solas_no_bastan_para_saltarse_la_ia(texto, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "clave-de-prueba")
+    monkeypatch.setenv("MODERACION_IA", "1")
+    assert not moderacion.es_coordinacion_simple(texto)
+
+
 def test_una_insinuacion_con_palabras_de_coordinacion_sigue_bloqueada_por_reglas():
     r = moderacion.moderar("ven a mi depa a tomar algo y vemos la hora")
     assert r.categoria == "acoso" and r.fuente == "reglas"

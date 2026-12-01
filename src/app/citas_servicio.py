@@ -11,17 +11,6 @@ from app.citas_reglas import acciones_disponibles, en_margen_de_cancelacion, est
 from app.schemas_dominio import CitaOut, InasistenciaOut
 
 
-def a_hora_chile(fecha: datetime) -> datetime:
-    """Las fechas que llegan con zona horaria se pasan a la hora de Chile; las demás ya vienen en hora de Chile."""
-    if fecha.tzinfo is None:
-        return fecha
-    try:
-        from zoneinfo import ZoneInfo
-        return fecha.astimezone(ZoneInfo("America/Santiago")).replace(tzinfo=None)
-    except Exception:
-        return fecha.replace(tzinfo=None)
-
-
 def cita_vigente(citas: Iterable[models.Cita]) -> Optional[models.Cita]:
     """La atención acordada más reciente (las filas de la versión antigua, 'Agendada', se ignoran)."""
     return next((c for c in citas if c.estado in ESTADOS_CITA), None)

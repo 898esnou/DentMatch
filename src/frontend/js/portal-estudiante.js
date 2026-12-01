@@ -104,9 +104,6 @@ async function cargarResumen() {
   poner("stat-ramos", r.ramos.length);
   nombresRamos = r.ramos;
   pintarTagsRamos();
-  const badge = document.getElementById("badge-notificaciones");
-  badge.textContent = r.notificaciones;
-  badge.hidden = !r.notificaciones;
 }
 
 /* ---------- 3. CASOS CLÍNICOS ---------- */
@@ -216,7 +213,7 @@ function camposRamo(r = {}) {
     { nombre: "hora_inicio", etiqueta: "Hora de inicio", tipo: "time", valor: r.hora_inicio },
     { nombre: "hora_fin", etiqueta: "Hora de término", tipo: "time", valor: r.hora_fin },
     { nombre: "clinica", etiqueta: "Clínica", valor: r.clinica, placeholder: "Clínica Endodoncia I" },
-    { nombre: "lugar", etiqueta: "Lugar / box", valor: r.lugar, placeholder: "Pabellón Central · Box 08-B" },
+    { nombre: "lugar", etiqueta: "Lugar", valor: r.lugar, placeholder: "Pabellón Central · Piso 2" },
   ];
 }
 
@@ -465,6 +462,9 @@ document.addEventListener("verificacion-actualizada", () => {
   cargarResumen().catch(() => {});
   cargarCasos().catch(() => {});
 });
+
+// Botones "Actualizar": traen casos, postulaciones y requerimientos nuevos sin recargar la página.
+document.querySelectorAll("[data-actualizar]").forEach((b) => enlazarActualizar(b, recargarFlujo));
 
 /* ---------- INICIO ---------- */
 async function iniciar() {

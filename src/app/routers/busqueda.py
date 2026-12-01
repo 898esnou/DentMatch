@@ -32,7 +32,6 @@ from app.auth import require_rol
 from app.busqueda_semantica import BuscadorNoDisponible, buscar, cargar_catalogo
 from app.catalogos import AREAS
 from app.database import get_db
-from app.privacidad import anonimizar
 from app.matching import (
     POR_PAGINA,
     calcular_puntaje,
@@ -43,6 +42,7 @@ from app.matching import (
     puntaje_procedimiento,
     puntaje_ubicacion,
 )
+from app.privacidad import anonimizar
 from app.routers.estudiantes import (
     cargar_ramos_y_requerimientos, consulta_estudiantes_visibles, estados_por_estudiante, estudiante_out,
 )

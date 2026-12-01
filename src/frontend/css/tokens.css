@@ -17,6 +17,17 @@
   /* Tertiary (verde) */
   --tertiary: #40c090;
 
+  /* Barra de navegación y pie de página (azul marino de la marca) */
+  --nav-bg: #0a3a75;
+  --nav-bg-footer: #062a57;
+  --nav-texto: #ffffff;
+  --nav-texto-suave: rgba(255, 255, 255, .78);
+  --nav-fondo-suave: rgba(255, 255, 255, .12);
+  --nav-borde: rgba(255, 255, 255, .16);
+  --nav-acento: #2dd4bf;          /* opción activa y botones: el turquesa de la marca */
+  --nav-sobre-acento: #062a57;    /* texto que va encima del acento */
+  --nav-detalle: #2dd4bf;         /* textos pequeños de detalle (subtítulo del logo, títulos del pie) */
+
   /* Neutrales */
   --neutral: #64748b;
   --text: #0f1f3a;

@@ -22,11 +22,11 @@ from sqlalchemy.orm import Session
 from app import citas_reglas as reglas
 from app import models, sanciones
 from app.auth import require_estudiante_verificado, require_rol
-from app.citas_servicio import a_hora_chile, cita_out, hay_cita_activa
+from app.citas_servicio import cita_out, hay_cita_activa
 from app.database import get_db
 from app.routers.chat import _en_curso, _puede_escribir, _visible
 from app.schemas_dominio import CitaIn, CitaOut, ExplicacionIn, NoAsistioIn, RespuestaCitaIn
-from app.servicios import ahora, ahora_chile
+from app.servicios import a_hora_chile, ahora, ahora_chile
 from app.utils import nombre_corto
 
 logger = logging.getLogger(__name__)
@@ -51,8 +51,13 @@ def _guardar(db: Session) -> None:
 
 
 def _cargar(db: Session, cita_id: int, usuario: models.Usuario):
-    """La atención y su conversación; 404 si no es de esta persona."""
-    c = db.get(models.Cita, cita_id)
+    """
+    La atención y su conversación; 404 si no es de esta persona.
+    La fila de la atención se bloquea hasta guardar (FOR UPDATE en PostgreSQL): si dos acciones llegan a la
+    vez (doble clic, dos pestañas, aceptar mientras el estudiante retira), la segunda espera a la primera y
+    ve el estado ya cambiado en vez de pisarlo.
+    """
+    c = db.query(models.Cita).filter(models.Cita.id == cita_id).with_for_update().first()
     if c is None:
         raise HTTPException(status_code=404, detail="Atención no encontrada")
     p = _visible(db, c.postulacion_id, usuario)   # comprueba que la persona participa de la conversación
@@ -91,6 +96,9 @@ def proponer(
     db: Session = Depends(get_db),
 ):
     """El estudiante propone fecha, hora y lugar de la atención; el paciente debe aceptarla."""
+    # Se bloquea la conversación mientras se decide: así dos propuestas simultáneas no pasan la revisión de
+    # "ya hay una atención activa" al mismo tiempo.
+    db.query(models.Postulacion.id).filter(models.Postulacion.id == datos.postulacion_id).with_for_update().first()
     p = _visible(db, datos.postulacion_id, usuario)
     if not _puede_escribir(p):
         raise HTTPException(status_code=409, detail="Esta conversación no admite acordar una atención")

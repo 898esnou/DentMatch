@@ -22,25 +22,36 @@ body::before {
 /* ---------- 1. CABECERA ---------- */
 .portal-header {
   display: flex; align-items: center; gap: 22px; padding: 12px 36px;
-  background: var(--surface); border-bottom: 1px solid var(--border);
+  background: var(--nav-bg); color: var(--nav-texto);
   position: sticky; top: 0; z-index: 10;
+  box-shadow: 0 4px 16px -8px rgba(6, 42, 87, .6);
 }
 .portal-brand { display: flex; align-items: center; gap: 12px; }
-.portal-brand img { height: 44px; width: auto; display: block; }
-.portal-brand__text strong { display: block; font-size: 16px; line-height: 1.1; color: var(--primary); }
-.portal-brand__text small { font-size: 10px; font-weight: 800; letter-spacing: .6px; color: var(--secondary-dark); text-transform: uppercase; }
+/* el logo es azul y verde: sobre el fondo marino va en una pastilla blanca para que se vea completo */
+.portal-brand img { height: 44px; width: auto; display: block; padding: 4px 6px; background: #fff; border-radius: 12px; }
+.portal-brand__text strong { display: block; font-size: 16px; line-height: 1.1; color: var(--nav-texto); }
+.portal-brand__text small { font-size: 10px; font-weight: 800; letter-spacing: .6px; color: var(--nav-detalle); text-transform: uppercase; }
 
-.portal-nav { display: flex; gap: 4px; padding: 5px; margin: 0 auto; background: var(--panel-bg); border-radius: 14px; }
-.portal-nav__link { padding: 9px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
-.portal-nav__link:hover { background: #fff; }
-.portal-nav__link--active { background: var(--primary); color: #fff; }
-.portal-nav__link--active:hover { background: var(--primary); }
+.portal-nav { display: flex; gap: 4px; padding: 5px; margin: 0 auto; background: var(--nav-fondo-suave); border-radius: 14px; }
+.portal-nav__link { padding: 9px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--nav-texto-suave); white-space: nowrap; }
+.portal-nav__link:hover { background: var(--nav-fondo-suave); color: var(--nav-texto); }
+.portal-nav__link--active { background: var(--nav-acento); color: var(--nav-sobre-acento); font-weight: 700; }
+.portal-nav__link--active:hover { background: var(--nav-acento); color: var(--nav-sobre-acento); }
+
+/* los controles de la cabecera se adaptan al fondo oscuro */
+.portal-header .icon-btn { color: var(--nav-texto); }
+.portal-header .icon-btn:hover { background: var(--nav-fondo-suave); }
+.portal-header .badge:not(.badge--red) { background: var(--nav-acento); color: var(--nav-sobre-acento); }
+.portal-header .btn--primary { background: var(--nav-acento); color: var(--nav-sobre-acento); box-shadow: none; }
+.portal-header .btn--primary:hover { filter: brightness(1.06); }
+.portal-header .avatar { background: var(--nav-acento); color: var(--nav-sobre-acento); }
+.portal-header .admin-usuario { color: var(--nav-texto); }
 
 .portal-actions { display: flex; align-items: center; gap: 14px; }
 .portal-actions .avatar { width: 38px; height: 38px; font-size: 13px; }
 /* el avatar de la cabecera es un botón: abre «Editar mi perfil» (ahí está «Cerrar sesión») */
 .avatar--boton { border: 0; cursor: pointer; font-family: inherit; transition: box-shadow .15s; }
-.avatar--boton:hover, .avatar--boton:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--primary-soft); }
+.avatar--boton:hover, .avatar--boton:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--nav-fondo-suave); }
 .btn--sm .material-symbols-rounded { font-size: 16px; }
 
 /* ---------- 2. CONTENEDOR ---------- */

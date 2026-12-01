@@ -27,7 +27,7 @@ from app.schemas_dominio import (
     ParticipanteOut, PostulacionIn, PostulacionOut, RequerimientoResumen, RespuestaIn,
     SolicitudResumen,
 )
-from app.servicios import ahora, asegurar_detalle, recalcular_estado_solicitud
+from app.servicios import ahora, ahora_chile, asegurar_detalle, recalcular_estado_solicitud
 from app.utils import nombre_corto
 
 router = APIRouter(prefix="/api/postulaciones", tags=["postulaciones"])
@@ -237,10 +237,11 @@ def cancelar_postulacion(
     p.estado = "Cancelada"
     p.fecha_respuesta = ahora()
     recalcular_estado_solicitud(p.solicitud)
-    # Una atención propuesta o acordada de esta conversación ya no tiene sentido.
+    # Una atención propuesta o acordada de esta conversación ya no tiene sentido. Se marca según quién canceló,
+    # porque el chat muestra "cancelada por el estudiante" o "cancelada por el paciente".
     db.query(models.Cita).filter(
         models.Cita.postulacion_id == p.id, models.Cita.estado.in_(("Propuesta", "Aceptada"))
-    ).update({"estado": "Cancelada"}, synchronize_session=False)
+    ).update({"estado": "Cancelada" if usuario.rol == "estudiante" else "Cancelada paciente"}, synchronize_session=False)
     db.commit()
     return postulacion_out(_visible(db, p.id, usuario), usuario)
 
@@ -260,10 +261,11 @@ def completar_tratamiento(
 
     # La tabla del equipo queda en 'Asignado'; la fecha de término vive en solicitud_detalle.
     asegurar_detalle(p.solicitud).completada_en = ahora()
-    # Las atenciones aceptadas de esta conversación quedan como realizadas.
-    db.query(models.Cita).filter(
-        models.Cita.postulacion_id == p.id, models.Cita.estado == "Aceptada"
-    ).update({"estado": "Realizada"}, synchronize_session=False)
+    # Las atenciones aceptadas cuya hora ya pasó quedan como realizadas; una que aún no llega se cancela
+    # (el tratamiento ya terminó, no tiene sentido que quede pendiente).
+    aceptadas = db.query(models.Cita).filter(models.Cita.postulacion_id == p.id, models.Cita.estado == "Aceptada")
+    aceptadas.filter(models.Cita.fecha_hora <= ahora_chile()).update({"estado": "Realizada"}, synchronize_session=False)
+    aceptadas.filter(models.Cita.fecha_hora > ahora_chile()).update({"estado": "Cancelada"}, synchronize_session=False)
     r = p.requerimiento
     if r is not None and r.estado == "Abierto":
         r.cantidad_completada = min(r.cantidad_completada + 1, r.cantidad_requerida)

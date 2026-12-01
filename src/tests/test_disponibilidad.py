@@ -96,28 +96,27 @@ def test_la_lista_de_estudiantes_tambien_explica_el_desajuste(paciente):
 
 
 # ---------------------------------------------------------------- peso de la ubicación y la disponibilidad
-from app.matching import calcular_puntaje, suavizar_disponibilidad, suavizar_ubicacion  # noqa: E402
+from app.matching import calcular_puntaje  # noqa: E402
 
 
-def test_valores_suavizados():
-    assert [suavizar_ubicacion(u) for u in (1.0, 0.6, 0.4, 0.3)] == pytest.approx([1.0, 0.8, 0.7, 0.3])
-    assert [suavizar_disponibilidad(d) for d in (0.0, 0.2, 0.5, 1.0)] == pytest.approx([0.0, 0.68, 0.8, 1.0])
+def test_con_todo_en_orden_se_llega_al_cien():
+    assert calcular_puntaje(1.0, 1.0, 1.0) == 100            # tratamiento, comuna y horario iguales
 
 
-def test_una_comuna_cercana_o_un_horario_parcial_casi_no_restan():
-    ideal = calcular_puntaje(0.6, 1.0, 1.0)
-    assert ideal - calcular_puntaje(0.6, 0.6, 1.0) <= 6      # comuna vecina
-    assert ideal - calcular_puntaje(0.6, 1.0, 0.5) <= 4      # coincide el día pero no el turno
-    assert ideal - calcular_puntaje(0.6, 0.6, 0.5) <= 10     # las dos cosas a la vez
+def test_el_orden_de_importancia_es_tratamiento_luego_horario_luego_comuna():
+    sin_tratamiento = calcular_puntaje(0.0, 1.0, 1.0)         # lo demás perfecto, otro tratamiento
+    sin_horario = calcular_puntaje(1.0, 1.0, 0.0)             # ningún horario en común
+    sin_comuna = calcular_puntaje(1.0, 0.0, 1.0)              # muy lejos
+    assert sin_tratamiento < sin_horario < sin_comuna < 100
+    assert sin_tratamiento < 50                               # sin el tratamiento baja de forma notoria
 
 
-def test_estar_muy_lejos_o_sin_ningun_horario_en_comun_si_resta():
-    ideal = calcular_puntaje(0.6, 1.0, 1.0)
-    assert ideal - calcular_puntaje(0.6, 0.3, 1.0) >= 15     # muy lejos
-    assert ideal - calcular_puntaje(0.6, 1.0, 0.0) >= 15     # horarios que no se parecen en nada
+def test_la_comuna_resta_poco_y_resta_mas_mientras_mas_lejos():
+    misma, vecina, dos, lejos = (calcular_puntaje(1.0, u, 1.0) for u in (1.0, 0.6, 0.3, 0.0))
+    assert misma == 100 and misma > vecina > dos > lejos
+    assert dos >= 85 and vecina >= 90 and lejos >= 80          # ej.: Renca y Estación Central (dos comunas): 86
 
 
-def test_el_procedimiento_sigue_mandando_en_el_orden():
-    cerca_pero_otro_tratamiento = calcular_puntaje(0.0, 1.0, 1.0)
-    lejos_pero_el_tratamiento_correcto = calcular_puntaje(1.0, 0.3, 0.5)
-    assert lejos_pero_el_tratamiento_correcto > cerca_pero_otro_tratamiento
+def test_un_horario_parcial_resta_menos_que_uno_sin_nada_en_comun():
+    completo, parcial, ninguno = (calcular_puntaje(1.0, 1.0, d) for d in (1.0, 0.5, 0.0))
+    assert completo > parcial > ninguno and completo - parcial <= 13

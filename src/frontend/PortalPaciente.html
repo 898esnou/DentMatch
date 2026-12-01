@@ -41,10 +41,10 @@
       <a href="#buscador" class="btn btn--primary" data-modo="publicar">
         <span class="material-symbols-rounded">add_circle</span> Nueva Solicitud Clínica
       </a>
-      <a class="icon-btn" href="#solicitudes" aria-label="Notificaciones">
+      <button type="button" class="icon-btn" id="btn-campana" aria-label="Notificaciones" title="Notificaciones">
         <span class="material-symbols-rounded">notifications</span>
         <span class="badge" id="badge-notificaciones" hidden>0</span>
-      </a>
+      </button>
       <button type="button" class="avatar avatar--boton" data-accion="editar-perfil" aria-label="Mi perfil" title="Mi perfil" data-usuario="iniciales">CS</button>
     </div>
   </header>
@@ -222,6 +222,9 @@
       <header>
         <h2><span class="material-symbols-rounded">assignment</span> Tus Solicitudes Clínicas</h2>
         <span class="chip-tag chip-tag--soft"><span id="total-solicitudes">0</span> en total</span>
+        <button type="button" class="btn btn--soft btn--sm" data-actualizar title="Traer lo más reciente sin recargar la página">
+            <span class="material-symbols-rounded">refresh</span> Actualizar
+          </button>
       </header>
       <!-- La llena portal-paciente.js -->
       <div id="lista-solicitudes" class="panel__lista"></div>
