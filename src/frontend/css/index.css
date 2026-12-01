@@ -11,6 +11,14 @@
 .btn--lg, .btn--outline.btn--lg { padding: 15px 24px; font-size: 14px; }
 .btn--primary.btn--lg { background: var(--primary); }
 
+/* ---------- 1b. FONDO ----------
+   El mismo fondo que los portales: crema cálido con puntitos verdes muy sutiles. */
+body { background: var(--fondo-crema); }
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(var(--fondo-puntos) 1px, transparent 1.5px) 0 0 / 22px 22px;
+}
+
 /* ---------- 2. CABECERA ---------- */
 .site-header {
   display: flex; align-items: center; justify-content: space-between; gap: 20px;

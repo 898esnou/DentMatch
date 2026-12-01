@@ -28,6 +28,10 @@
   --nav-sobre-acento: #062a57;    /* texto que va encima del acento */
   --nav-detalle: #2dd4bf;         /* textos pequeños de detalle (subtítulo del logo, títulos del pie) */
 
+  /* Fondo de la página en la página principal y en los portales: crema cálido con puntitos verdes muy sutiles */
+  --fondo-crema: #f7f5f0;
+  --fondo-puntos: rgba(15, 118, 110, .07);
+
   /* Neutrales */
   --neutral: #64748b;
   --text: #0f1f3a;
