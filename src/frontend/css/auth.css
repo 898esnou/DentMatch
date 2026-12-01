@@ -13,6 +13,11 @@ body {
   --accent-ring: rgba(10, 58, 117, .16);
   --panel-from: var(--primary-dark);
   --panel-to: var(--primary);
+  background: var(--fondo-crema);   /* el mismo fondo que la página principal y los portales */
+}
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(var(--fondo-puntos) 1px, transparent 1.5px) 0 0 / 22px 22px;
 }
 body[data-rol="paciente"] {
   --accent: var(--secondary-dark);
