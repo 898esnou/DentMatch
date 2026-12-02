@@ -81,7 +81,7 @@ def test_fechas_propuestas_validas():
     ("Aceptada", "paciente", True, ["cancelar"]),
     ("Aceptada", "estudiante", True, ["cancelar"]),
     ("Aceptada", "estudiante", False, ["realizada", "no_asistio"]),
-    ("Aceptada", "paciente", False, []),
+    ("Aceptada", "paciente", False, ["no_asistio"]),   # el paciente solo puede informar que el estudiante no llegó
     ("Cancelada", "estudiante", True, []),
     ("No asistió", "estudiante", False, []),
 ])
@@ -201,7 +201,7 @@ def test_el_paciente_ve_la_advertencia_cuando_cancelar_ya_es_tardio(paciente, es
     assert _hilo(paciente, pid)["cita"]["cancelacion_tardia"] is False
     _mover(cita_id, _en(0.5))
     assert _hilo(paciente, pid)["cita"]["cancelacion_tardia"] is True
-    assert _hilo(estudiante, pid)["cita"]["cancelacion_tardia"] is False
+    assert _hilo(estudiante, pid)["cita"]["cancelacion_tardia"] is True    # la regla es la misma para las dos partes
 
 
 def test_cancelar_con_menos_de_una_hora_registra_una_inasistencia(paciente, estudiante):
@@ -240,10 +240,9 @@ def test_el_estudiante_informa_que_el_paciente_no_asistio(paciente, estudiante):
     assert _hilo(estudiante, pid)["puede_proponer"] is True
 
 
-def test_el_paciente_no_puede_marcar_inasistencias(paciente, estudiante):
+def test_el_paciente_no_puede_marcar_la_atencion_como_realizada(paciente, estudiante):
     _, cita_id = _acordada(paciente, estudiante)
     _mover(cita_id, _en(-2))
-    assert paciente.post(f"/api/citas/{cita_id}/no-asistio", json={}).status_code == 403
     assert paciente.post(f"/api/citas/{cita_id}/realizada").status_code == 403
 
 
@@ -338,10 +337,10 @@ def test_el_admin_ve_ambas_versiones_y_decide_el_strike(client, paciente, estudi
     assert admin.get("/api/admin/resumen").json()["inasistencias_pendientes"] == 1
     [item] = admin.get("/api/admin/inasistencias").json()
     assert item["nota_estudiante"] == "No llegó" and item["explicacion_paciente"] == "Me enfermé"
-    assert item["tipo"] == "no_asistio" and item["strikes_paciente"] == 0 and item["inasistencias_paciente"] == 1
+    assert item["tipo"] == "no_asistio" and item["strikes_responsable"] == 0 and item["inasistencias_responsable"] == 1
 
     r = admin.post(f"/api/admin/inasistencias/{item['id']}/resolver", json={"decision": "strike", "nota": "Sin aviso previo"})
-    assert r.status_code == 200 and r.json()["estado"] == "Resuelto" and r.json()["strikes_paciente"] == 1
+    assert r.status_code == 200 and r.json()["estado"] == "Resuelto" and r.json()["strikes_responsable"] == 1
     assert "registró un strike" in " ".join(_avisos(paciente))
     assert admin.get("/api/admin/resumen").json()["inasistencias_pendientes"] == 0
     assert admin.get("/api/admin/inasistencias").json() == []
@@ -358,7 +357,7 @@ def test_descartar_no_cuenta_como_strike(client, paciente, estudiante):
     admin = crear_admin(client)
     [item] = admin.get("/api/admin/inasistencias").json()
     r = admin.post(f"/api/admin/inasistencias/{item['id']}/resolver", json={"decision": "descartar"})
-    assert r.json()["strikes_paciente"] == 0 and r.json()["decision"] == "descartar"
+    assert r.json()["strikes_responsable"] == 0 and r.json()["decision"] == "descartar"
     assert "descartó" in " ".join(_avisos(paciente))
 
 
@@ -466,3 +465,155 @@ def test_borrar_todos_los_avisos_vacia_el_panel(paciente, estudiante):
     assert paciente.get("/api/avisos/todos").json()
     assert paciente.delete("/api/avisos").status_code == 204
     assert paciente.get("/api/avisos/todos").json() == []
+
+
+
+# ================================================================ la misma regla para el estudiante
+def _estudiante_en_la_base(estudiante):
+    db = SessionLocal()
+    try:
+        return db.get(models.Usuario, estudiante.id)
+    finally:
+        db.close()
+
+
+def test_el_estudiante_que_cancela_con_anticipacion_no_tiene_inasistencia(paciente, estudiante):
+    _, cita_id = _acordada(paciente, estudiante, _en(48))
+    r = estudiante.post(f"/api/citas/{cita_id}/cancelar")
+    assert r.status_code == 200 and r.json()["estado"] == "Cancelada" and r.json()["inasistencia"] is None
+    assert _inasistencias() == []
+    assert "Gracias por avisar con tiempo" in " ".join(_avisos(estudiante))
+    assert "Lamentamos el inconveniente" in " ".join(_avisos(paciente))
+
+
+def test_el_estudiante_que_cancela_con_menos_de_una_hora_tiene_una_inasistencia(paciente, estudiante):
+    pid, cita_id = _acordada(paciente, estudiante, _en(48))
+    _mover(cita_id, _en(0.5))
+    r = estudiante.post(f"/api/citas/{cita_id}/cancelar")
+    assert r.status_code == 200 and r.json()["estado"] == "Cancelada"
+    inas = r.json()["inasistencia"]
+    assert inas["tipo"] == "cancelacion_tardia" and inas["responsable_rol"] == "estudiante"
+    assert inas["contra_mi"] is True and inas["puede_explicar"] is True
+
+    [i] = _inasistencias()
+    assert i.responsable_id == estudiante.id and i.paciente_id == paciente.id and i.estado == "Pendiente"
+
+    avisos_estudiante = " ".join(_avisos(estudiante))
+    assert "mala práctica" in avisos_estudiante and "sancionarte" in avisos_estudiante and "es opcional" in avisos_estudiante
+    assert "el paciente pierde su tiempo" in avisos_estudiante
+    avisos_paciente = " ".join(_avisos(paciente))
+    assert "menos de 1 hora" in avisos_paciente and "Lamentamos el inconveniente" in avisos_paciente
+    assert "otro estudiante" in avisos_paciente
+
+    vista_paciente = _hilo(paciente, pid)["cita"]["inasistencia"]
+    assert vista_paciente["contra_mi"] is False and vista_paciente["puede_explicar"] is False
+    assert vista_paciente["responsable_rol"] == "estudiante"
+
+
+def test_el_paciente_informa_que_el_estudiante_no_asistio(paciente, estudiante):
+    pid, cita_id = _acordada(paciente, estudiante)
+    assert paciente.post(f"/api/citas/{cita_id}/no-asistio", json={}).status_code == 409   # aún no es la hora
+    _mover(cita_id, _en(-2))
+
+    r = paciente.post(f"/api/citas/{cita_id}/no-asistio", json={"nota": "Esperé 40 minutos en la clínica"})
+    assert r.status_code == 200 and r.json()["estado"] == "No asistió" and r.json()["acciones"] == []
+    [i] = _inasistencias()
+    assert i.tipo == "no_asistio" and i.responsable_id == estudiante.id
+    assert i.explicacion_paciente == "Esperé 40 minutos en la clínica" and i.nota_estudiante is None
+    assert "No asististe a la atención" in " ".join(_avisos(estudiante))
+    avisos_paciente = " ".join(_avisos(paciente))
+    assert "no asistió a la atención" in avisos_paciente and "otro estudiante" in avisos_paciente
+    assert paciente.post(f"/api/citas/{cita_id}/no-asistio", json={}).status_code == 409   # una sola vez
+    assert _hilo(estudiante, pid)["puede_proponer"] is True
+
+
+def test_el_paciente_ve_el_boton_de_no_asistio_solo_pasada_la_hora(paciente, estudiante):
+    pid, cita_id = _acordada(paciente, estudiante)
+    assert _hilo(paciente, pid)["cita"]["acciones"] == ["cancelar"]
+    _mover(cita_id, _en(-2))
+    assert _hilo(paciente, pid)["cita"]["acciones"] == ["no_asistio"]
+    assert _hilo(estudiante, pid)["cita"]["acciones"] == ["realizada", "no_asistio"]
+
+
+def test_un_estudiante_sin_verificar_no_informa_inasistencias(client, paciente, estudiante):
+    _, cita_id = _acordada(paciente, estudiante)
+    _mover(cita_id, _en(-2))
+    from tests.conftest import marcar_estado_verificacion
+    marcar_estado_verificacion(estudiante.id, "Rechazado")
+    assert estudiante.post(f"/api/citas/{cita_id}/no-asistio", json={}).status_code == 403
+
+
+def test_el_estudiante_que_falto_puede_explicar_una_sola_vez_y_el_paciente_no_lo_lee(paciente, estudiante):
+    pid, cita_id = _acordada(paciente, estudiante)
+    _mover(cita_id, _en(-2))
+    paciente.post(f"/api/citas/{cita_id}/no-asistio", json={"nota": "No llegó"})
+
+    assert paciente.post(f"/api/citas/{cita_id}/explicacion", json={"texto": "Yo no falté"}).status_code == 403
+    r = estudiante.post(f"/api/citas/{cita_id}/explicacion", json={"texto": "Tuve un problema en la facultad"})
+    assert r.status_code == 200 and r.json()["inasistencia"]["explicacion"] == "Tuve un problema en la facultad"
+    assert r.json()["inasistencia"]["puede_explicar"] is False
+    assert estudiante.post(f"/api/citas/{cita_id}/explicacion", json={"texto": "Otra explicación"}).status_code == 409
+    assert _hilo(paciente, pid)["cita"]["inasistencia"]["explicacion"] is None     # cada parte solo ve lo suyo
+
+
+def test_el_admin_ve_la_inasistencia_de_un_estudiante_con_las_dos_versiones(client, paciente, estudiante):
+    _, cita_id = _acordada(paciente, estudiante)
+    _mover(cita_id, _en(-2))
+    paciente.post(f"/api/citas/{cita_id}/no-asistio", json={"nota": "Esperé y no llegó"})
+    estudiante.post(f"/api/citas/{cita_id}/explicacion", json={"texto": "Me enfermé"})
+    admin = crear_admin(client)
+
+    [item] = admin.get("/api/admin/inasistencias").json()
+    assert item["responsable_rol"] == "estudiante" and item["responsable_nombre"] == estudiante.nombre
+    assert item["contraparte_nombre"] == paciente.nombre
+    assert item["nota_estudiante"] == "Me enfermé" and item["explicacion_paciente"] == "Esperé y no llegó"
+    assert item["strikes_responsable"] == 0 and item["inasistencias_responsable"] == 1
+
+    r = admin.post(f"/api/admin/inasistencias/{item['id']}/resolver", json={"decision": "strike"})
+    assert r.status_code == 200 and r.json()["strikes_responsable"] == 1
+    assert "llevas 1 de 3" in " ".join(_avisos(estudiante))
+    assert not any("strike" in aviso for aviso in _avisos(paciente))   # el paciente no recibe el aviso del strike
+
+
+def _strike_al_estudiante(admin, paciente, estudiante, pid):
+    """Una inasistencia más del estudiante (el paciente la informa) y el strike del administrador."""
+    cita = _proponer(estudiante, pid).json()
+    paciente.post(f"/api/citas/{cita['id']}/responder", json={"accion": "aceptar"})
+    _mover(cita["id"], _en(-2))
+    assert paciente.post(f"/api/citas/{cita['id']}/no-asistio", json={}).status_code == 200
+    item = [i for i in admin.get("/api/admin/inasistencias").json()][0]
+    return admin.post(f"/api/admin/inasistencias/{item['id']}/resolver", json={"decision": "strike"})
+
+
+def test_tres_strikes_al_estudiante_en_30_dias_banean_su_cuenta(client, paciente, estudiante):
+    pid = _vinculo(paciente, estudiante)
+    admin = crear_admin(client)
+    for esperado in (1, 2):
+        assert _strike_al_estudiante(admin, paciente, estudiante, pid).status_code == 200
+        cuenta = [c for c in admin.get("/api/admin/cuentas").json() if c["rol"] == "estudiante"][0]
+        assert cuenta["advertencias"] == esperado and cuenta["estado_cuenta"] == "activo"
+    assert _strike_al_estudiante(admin, paciente, estudiante, pid).status_code == 200
+    cuenta = [c for c in admin.get("/api/admin/cuentas").json() if c["rol"] == "estudiante"][0]
+    assert cuenta["advertencias"] == 3 and cuenta["estado_cuenta"] == "baneado"
+    assert estudiante.get("/api/me").status_code == 403
+    reportes = admin.get("/api/admin/reportes").json()
+    assert any("strikes por inasistencia" in (r.get("motivo") or "") for r in reportes)
+
+
+def test_los_strikes_de_cada_persona_se_cuentan_por_separado(client, paciente, estudiante):
+    """Un strike al paciente y uno al estudiante no se suman entre sí."""
+    pid = _vinculo(paciente, estudiante)
+    admin = crear_admin(client)
+    assert _strike_al_estudiante(admin, paciente, estudiante, pid).status_code == 200
+
+    cita = _proponer(estudiante, pid).json()
+    paciente.post(f"/api/citas/{cita['id']}/responder", json={"accion": "aceptar"})
+    _mover(cita["id"], _en(-2))
+    estudiante.post(f"/api/citas/{cita['id']}/no-asistio", json={})
+    item = [i for i in admin.get("/api/admin/inasistencias").json()][0]
+    assert item["responsable_rol"] == "paciente" and item["strikes_responsable"] == 0
+    assert admin.post(f"/api/admin/inasistencias/{item['id']}/resolver", json={"decision": "strike"}).status_code == 200
+
+    cuentas = {c["rol"]: c for c in admin.get("/api/admin/cuentas").json() if c["rol"] in ("paciente", "estudiante")}
+    assert cuentas["estudiante"]["advertencias"] == 1 and cuentas["paciente"]["advertencias"] == 1
+    assert cuentas["estudiante"]["estado_cuenta"] == "activo" and cuentas["paciente"]["estado_cuenta"] == "activo"

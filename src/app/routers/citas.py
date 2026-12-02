@@ -6,8 +6,11 @@ Atención acordada en el chat (reglas y textos en app/citas_reglas.py).
 - POST /api/citas/{id}/retirar                                                               estudiante retira su propuesta
 - POST /api/citas/{id}/cancelar                                                              cualquiera de los dos
 - POST /api/citas/{id}/realizada                                                             estudiante, pasada la hora
-- POST /api/citas/{id}/no-asistio       {nota?}                                              estudiante, pasada la hora
-- POST /api/citas/{id}/explicacion      {texto}                                              paciente, explicación opcional
+- POST /api/citas/{id}/no-asistio       {nota?}                                              cualquiera de los dos (informa que el otro no llegó), pasada la hora
+- POST /api/citas/{id}/explicacion      {texto}                                              quien faltó, explicación opcional
+
+La regla es la misma para las dos partes: avisar con al menos 1 hora de anticipación. Cancelar con menos, o no
+llegar, crea una inasistencia de quien faltó; un administrador decide si es un strike.
 
 Todas devuelven la atención actualizada. La atención también viaja dentro de GET /api/chat/{id}/mensajes, así
 que el portal no hace consultas extra para mostrarla.
@@ -21,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from app import citas_reglas as reglas
 from app import models, sanciones
-from app.auth import require_estudiante_verificado, require_rol
+from app.auth import exigir_estudiante_verificado, require_estudiante_verificado, require_rol
 from app.citas_servicio import cita_out, hay_cita_activa
 from app.database import get_db
 from app.routers.chat import _en_curso, _puede_escribir, _visible
@@ -65,7 +68,7 @@ def _cargar(db: Session, cita_id: int, usuario: models.Usuario):
 
 
 def _salida(c: models.Cita, p: models.Postulacion, usuario: models.Usuario) -> CitaOut:
-    return cita_out(c, usuario.rol, ahora_chile(), _en_curso(p))
+    return cita_out(c, usuario, ahora_chile(), _en_curso(p))
 
 
 def _exigir_en_curso(p: models.Postulacion) -> None:
@@ -74,17 +77,29 @@ def _exigir_en_curso(p: models.Postulacion) -> None:
 
 
 def _registrar_inasistencia(
-    db: Session, c: models.Cita, p: models.Postulacion, tipo: str, nota: str = None
+    db: Session, c: models.Cita, p: models.Postulacion, tipo: str, responsable_rol: str,
+    nota: str = None, reporta: str = None,
 ) -> None:
-    """Crea la inasistencia y avisa a las dos personas. El administrador decide después si es un strike."""
-    paciente = p.solicitud.paciente
+    """
+    Crea la inasistencia de quien faltó (`responsable_rol`: 'paciente' o 'estudiante') y avisa a las dos personas.
+    `reporta` es el rol de quien informa un "no asistió" y `nota` su texto opcional; en una cancelación tardía
+    nadie reporta. El administrador decide después si es un strike.
+    """
+    paciente, estudiante = p.solicitud.paciente, p.estudiante
+    responsable, otra = (paciente, estudiante) if responsable_rol == "paciente" else (estudiante, paciente)
+    nota = (nota or "").strip() or None
     db.add(models.Inasistencia(
-        cita_id=c.id, postulacion_id=p.id, estudiante_id=p.estudiante_id, paciente_id=paciente.id, tipo=tipo,
-        nota_estudiante=(nota or "").strip() or None, estado="Pendiente", fecha_creacion=ahora(),
+        cita_id=c.id, postulacion_id=p.id, estudiante_id=estudiante.id, paciente_id=paciente.id,
+        responsable_id=responsable.id, tipo=tipo,
+        # Cada parte tiene su propio texto: el del estudiante y el del paciente.
+        nota_estudiante=nota if reporta == "estudiante" else None,
+        explicacion_paciente=nota if reporta == "paciente" else None,
+        estado="Pendiente", fecha_creacion=ahora(),
     ))
-    sanciones.avisar(db, paciente.id, reglas.aviso_inasistencia_para_paciente(c.fecha_hora, tipo))
+    sanciones.avisar(db, responsable.id, reglas.aviso_inasistencia_para_el_responsable(c.fecha_hora, tipo, responsable_rol))
     sanciones.avisar(
-        db, p.estudiante_id, reglas.aviso_inasistencia_para_estudiante(nombre_corto(paciente.nombre_completo), c.fecha_hora, tipo)
+        db, otra.id,
+        reglas.aviso_inasistencia_para_la_otra_parte(nombre_corto(responsable.nombre_completo), c.fecha_hora, tipo, responsable_rol),
     )
 
 
@@ -153,8 +168,8 @@ def retirar(
 @router.post("/{cita_id}/cancelar", response_model=CitaOut)
 def cancelar(cita_id: int, usuario: models.Usuario = Depends(ambos_roles), db: Session = Depends(get_db)):
     """
-    El estudiante cancela cuando quiera (se le avisa al paciente). El paciente cancela sin consecuencias si
-    avisa con al menos 1 hora de anticipación; si no, se registra una inasistencia.
+    Las dos partes deben avisar con al menos 1 hora de anticipación: así la otra persona no gasta su tiempo en ir
+    y puede buscar a alguien más. Cancelar con menos de 1 hora registra una inasistencia de quien canceló.
     """
     c, p = _cargar(db, cita_id, usuario)
     _exigir_en_curso(p)
@@ -162,15 +177,21 @@ def cancelar(cita_id: int, usuario: models.Usuario = Depends(ambos_roles), db: S
     if c.estado != "Aceptada" or c.fecha_hora <= ahora_:
         raise HTTPException(status_code=409, detail="Esta atención ya no se puede cancelar")
     paciente = p.solicitud.paciente
+    tardia = reglas.en_margen_de_cancelacion(c.fecha_hora, ahora_)
 
     if usuario.rol == "estudiante":
         c.estado = "Cancelada"
-        sanciones.avisar(db, paciente.id, reglas.aviso_estudiante_cancela(nombre_corto(usuario.nombre_completo), c.fecha_hora))
+        if tardia:
+            db.flush()
+            _registrar_inasistencia(db, c, p, "cancelacion_tardia", "estudiante")
+        else:
+            sanciones.avisar(db, paciente.id, reglas.aviso_estudiante_cancela(nombre_corto(usuario.nombre_completo), c.fecha_hora))
+            sanciones.avisar(db, usuario.id, reglas.aviso_estudiante_cancela_a_tiempo_para_estudiante(c.fecha_hora))
     else:
         c.estado = "Cancelada paciente"
-        if reglas.en_margen_de_cancelacion(c.fecha_hora, ahora_):
+        if tardia:
             db.flush()
-            _registrar_inasistencia(db, c, p, "cancelacion_tardia")
+            _registrar_inasistencia(db, c, p, "cancelacion_tardia", "paciente")
         else:
             sanciones.avisar(db, paciente.id, reglas.aviso_paciente_cancela_a_tiempo_para_paciente(c.fecha_hora))
             sanciones.avisar(
@@ -196,15 +217,20 @@ def marcar_realizada(
 @router.post("/{cita_id}/no-asistio", response_model=CitaOut)
 def marcar_no_asistio(
     cita_id: int, datos: NoAsistioIn,
-    usuario: models.Usuario = Depends(require_estudiante_verificado), db: Session = Depends(get_db),
+    usuario: models.Usuario = Depends(ambos_roles), db: Session = Depends(get_db),
 ):
-    """El estudiante informa que el paciente no llegó: se registra la inasistencia y se avisa a ambos."""
+    """
+    Quien esperaba informa que la otra persona no llegó (el estudiante informa al paciente y el paciente al
+    estudiante): se registra la inasistencia de quien faltó y se avisa a ambos.
+    """
+    exigir_estudiante_verificado(usuario)   # un estudiante sin verificar no interactúa con pacientes
     c, p = _cargar(db, cita_id, usuario)
     if c.estado != "Aceptada" or c.fecha_hora > ahora_chile():
         raise HTTPException(status_code=409, detail="Solo puedes informarlo una vez pasada la hora acordada")
     c.estado = "No asistió"
     db.flush()
-    _registrar_inasistencia(db, c, p, "no_asistio", datos.nota)
+    responsable_rol = "paciente" if usuario.rol == "estudiante" else "estudiante"
+    _registrar_inasistencia(db, c, p, "no_asistio", responsable_rol, datos.nota, reporta=usuario.rol)
     _guardar(db)
     return _salida(c, p, usuario)
 
@@ -212,16 +238,19 @@ def marcar_no_asistio(
 @router.post("/{cita_id}/explicacion", response_model=CitaOut)
 def explicar(
     cita_id: int, datos: ExplicacionIn,
-    usuario: models.Usuario = Depends(solo_paciente), db: Session = Depends(get_db),
+    usuario: models.Usuario = Depends(ambos_roles), db: Session = Depends(get_db),
 ):
-    """El paciente cuenta qué pasó (opcional, una sola vez). El administrador la lee antes de decidir."""
+    """Quien faltó (paciente o estudiante) cuenta qué pasó: opcional y una sola vez. El administrador la lee antes de decidir."""
     c, p = _cargar(db, cita_id, usuario)
     i = c.inasistencia
     if i is None or i.estado != "Pendiente":
         raise HTTPException(status_code=409, detail="Ya no se puede agregar una explicación")
-    if i.explicacion_paciente is not None:
+    if i.responsable_id != usuario.id:
+        raise HTTPException(status_code=403, detail="Solo quien faltó puede explicar la inasistencia")
+    campo = "nota_estudiante" if usuario.rol == "estudiante" else "explicacion_paciente"
+    if getattr(i, campo) is not None:
         raise HTTPException(status_code=409, detail="Ya enviaste tu explicación")
-    i.explicacion_paciente = datos.texto.strip()
+    setattr(i, campo, datos.texto.strip())
     i.explicada_en = ahora()
     _guardar(db)
     return _salida(c, p, usuario)

@@ -170,7 +170,15 @@
     return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} · ${hora(c.fecha_hora)}`;
   }
 
-  // Mensaje que acompaña a cada estado, según quién lo lee.
+  // Título de la tarjeta: "No asistió" depende de quién faltó.
+  function tituloDeCita(c) {
+    if (c.estado === "No asistió") {
+      return c.inasistencia && c.inasistencia.responsable_rol === "estudiante" ? "El estudiante no asistió" : "El paciente no asistió";
+    }
+    return (ESTADOS_CITA[c.estado] || ESTADOS_CITA["Realizada"]).titulo;
+  }
+
+  // Mensaje que acompaña a cada estado, según quién lo lee. La regla es la misma para las dos partes.
   function mensajeDeCita(c) {
     const estudiante = ROL === "estudiante";
     const i = c.inasistencia;
@@ -181,23 +189,32 @@
     }
     if (c.estado === "Aceptada") {
       if (c.acciones.includes("realizada")) return "Ya pasó la hora acordada: cuéntanos cómo resultó.";
-      if (estudiante) return "Si el paciente cancela con aviso, podrás aceptar a otros pacientes.";
+      if (c.acciones.includes("no_asistio")) return "Ya pasó la hora acordada. Si el estudiante no llegó, puedes informarlo.";
       return c.cancelacion_tardia
         ? "Falta menos de 1 hora: si cancelas ahora se registrará una inasistencia y un administrador podría sancionarte."
-        : "Puedes cancelar sin consecuencias hasta 1 hora antes.";
+        : "Puedes cancelar sin consecuencias hasta 1 hora antes: así la otra persona no gasta su tiempo en ir.";
     }
-    if (c.estado === "Cancelada paciente" && !i) {
+    if (i) {
+      if (i.estado === "Resuelto") return "Un administrador ya revisó este caso.";
+      if (i.contra_mi) {
+        if (i.puede_explicar) {
+          return estudiante
+            ? "Es una mala práctica: el paciente pierde su tiempo y la oportunidad de atenderse con otro estudiante, y podrías ser sancionado. Contar qué pasó es opcional."
+            : "Es una mala práctica: el estudiante pierde la oportunidad de atender a otro paciente y podrías ser sancionado. Contar qué pasó es opcional.";
+        }
+        return "Enviaste tu explicación. Un administrador la leerá antes de decidir.";
+      }
+      return estudiante
+        ? "Registramos la inasistencia. Un administrador la revisará y decidirá."
+        : "Registramos la inasistencia del estudiante. Lamentamos el inconveniente: te sugerimos buscar a otro estudiante. Un administrador la revisará.";
+    }
+    if (c.estado === "Cancelada paciente") {
       return estudiante ? "El paciente canceló con anticipación: ya puedes aceptar a otros pacientes."
         : "Cancelaste con anticipación. Si aún necesitas atención, busca a otro estudiante y acuerda otro día.";
     }
-    if (c.estado === "Cancelada" && !estudiante) return "Lamentamos el inconveniente. Te sugerimos buscar a otro estudiante.";
-    if (i && estudiante) return "Registramos la inasistencia. Un administrador la revisará y decidirá.";
-    if (i && !estudiante) {
-      if (i.estado === "Resuelto") return "Un administrador ya revisó este caso.";
-      if (i.puede_explicar) {
-        return "Es una mala práctica: el estudiante pierde la oportunidad de atender a otro paciente y podrías ser sancionado. Contar qué pasó es opcional.";
-      }
-      return "Enviaste tu explicación. Un administrador la leerá antes de decidir.";
+    if (c.estado === "Cancelada") {
+      return estudiante ? "Cancelaste con anticipación: gracias por avisar a tiempo."
+        : "Lamentamos el inconveniente. Te sugerimos buscar a otro estudiante.";
     }
     return "";
   }
@@ -206,7 +223,7 @@
     retirar: { icono: "undo", texto: "Retirar propuesta", clase: "btn--ghost" },
     cancelar: { icono: "event_busy", texto: "Cancelar atención", clase: "btn--ghost" },
     realizada: { icono: "task_alt", texto: "Se realizó", clase: "btn--primary" },
-    no_asistio: { icono: "person_off", texto: "El paciente no asistió", clase: "btn--ghost" },
+    no_asistio: { icono: "person_off", clase: "btn--ghost" },
   };
 
   function botonesDeCita(c) {
@@ -216,7 +233,8 @@
           <button type="button" class="btn btn--ghost btn--sm" data-cita="rechazar"><span class="material-symbols-rounded">close</span> Rechazar</button>`;
       }
       const b = BOTONES_CITA[a];
-      return b ? `<button type="button" class="btn ${b.clase} btn--sm" data-cita="${a}"><span class="material-symbols-rounded">${b.icono}</span> ${b.texto}</button>` : "";
+      const texto = a === "no_asistio" ? (ROL === "estudiante" ? "El paciente no asistió" : "El estudiante no asistió") : (b && b.texto);
+      return b ? `<button type="button" class="btn ${b.clase} btn--sm" data-cita="${a}"><span class="material-symbols-rounded">${b.icono}</span> ${texto}</button>` : "";
     });
     if (c.inasistencia && c.inasistencia.puede_explicar) {
       botones.push(`<button type="button" class="btn btn--primary btn--sm" data-cita="explicar"><span class="material-symbols-rounded">edit_note</span> Explicar lo ocurrido</button>`);
@@ -241,10 +259,11 @@
     }
     const e = ESTADOS_CITA[c.estado] || ESTADOS_CITA["Realizada"];
     const mensaje = mensajeDeCita(c);
+    const titulo = tituloDeCita(c);
     elAcuerdo.hidden = false;
     elAcuerdo.innerHTML = `
       <div class="acuerdo acuerdo--${e.clase}">
-        <div class="acuerdo__cab"><span class="material-symbols-rounded">${e.icono}</span><strong>${e.titulo}</strong></div>
+        <div class="acuerdo__cab"><span class="material-symbols-rounded">${e.icono}</span><strong>${esc(titulo)}</strong></div>
         <p class="acuerdo__fecha">${esc(textoCita(c))}</p>
         ${c.lugar ? `<p class="acuerdo__lugar"><span class="material-symbols-rounded">place</span>${esc(c.lugar)}</p>` : ""}
         ${c.descripcion ? `<p class="acuerdo__nota">${esc(c.descripcion)}</p>` : ""}
@@ -290,7 +309,7 @@
     const id = activa;
     abrirFormulario({
       titulo: "Acordar atención",
-      descripcion: "Propón el día, la hora y el lugar. El paciente debe aceptar para que quede por escrito.",
+      descripcion: "Propón el día, la hora y el lugar. El paciente debe aceptar para que quede por escrito. Al proponer te comprometes a asistir; si no puedes, cancela con al menos 1 hora de anticipación.",
       textoBoton: "Enviar propuesta",
       campos: [
         { nombre: "fecha", etiqueta: "Día", tipo: "date", requerido: true, min: fechaDeHoy() },
@@ -330,19 +349,20 @@
       const tardia = c.cancelacion_tardia;
       return confirmarCita(
         "Cancelar la atención",
-        ROL === "estudiante"
-          ? "Se le avisará al paciente y se le sugerirá buscar a otro estudiante."
-          : tardia
-            ? "Falta menos de 1 hora: se registrará una inasistencia y un administrador podría sancionarte. ¿Cancelar igual?"
+        tardia
+          ? "Falta menos de 1 hora: se registrará una inasistencia y un administrador podría sancionarte. ¿Cancelar igual?"
+          : ROL === "estudiante"
+            ? "Se le avisará al paciente y se le sugerirá buscar a otro estudiante. Gracias por avisar con tiempo."
             : "Gracias por avisar con tiempo: así el estudiante puede atender a otra persona.",
         tardia ? "Cancelar igual" : "Cancelar atención", `${base}/cancelar`, "Atención cancelada.");
     }
     if (accion === "no_asistio") {
+      const otro = ROL === "estudiante" ? "paciente" : "estudiante";
       return abrirFormulario({
-        titulo: "El paciente no asistió",
-        descripcion: "Se avisará al paciente y un administrador revisará el caso. Hazlo solo si no llegó ni canceló.",
+        titulo: ROL === "estudiante" ? "El paciente no asistió" : "El estudiante no asistió",
+        descripcion: `Se avisará al ${otro} y un administrador revisará el caso. Hazlo solo si no llegó ni canceló.`,
         textoBoton: "Informar inasistencia",
-        campos: [{ nombre: "nota", etiqueta: "Nota (opcional)", tipo: "textarea", maxlength: 300, placeholder: "Ej: Esperé 30 minutos en la clínica" }],
+        campos: [{ nombre: "nota", etiqueta: "Nota (opcional)", tipo: "textarea", maxlength: 300, placeholder: "Ej: Esperé 30 minutos" }],
         onEnviar: (v) => accionCita(`${base}/no-asistio`, { nota: v.nota }, "Inasistencia informada."),
       });
     }
@@ -351,7 +371,7 @@
         titulo: "Explicar lo ocurrido",
         descripcion: "Es opcional. Un administrador leerá tu explicación antes de decidir. Solo puedes enviarla una vez.",
         textoBoton: "Enviar explicación",
-        campos: [{ nombre: "texto", etiqueta: "¿Qué pasó?", tipo: "textarea", requerido: true, maxlength: 500, placeholder: "Cuéntanos brevemente por qué no pudiste asistir…" }],
+        campos: [{ nombre: "texto", etiqueta: "¿Qué pasó?", tipo: "textarea", requerido: true, maxlength: 500, placeholder: "Cuéntanos brevemente qué pasó…" }],
         onEnviar: (v) => accionCita(`${base}/explicacion`, { texto: v.texto }, "Explicación enviada."),
       });
     }

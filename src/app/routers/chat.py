@@ -306,7 +306,7 @@ def ver_hilo(
     salida = HiloOut(
         conversacion=_conversacion_out(p, usuario, 0, recientes[-1] if recientes else None),
         mensajes=[_mensaje_out(m, usuario) for m in recientes],
-        cita=cita_out(vigente, usuario.rol, ahora_, _en_curso(p)) if vigente else None,
+        cita=cita_out(vigente, usuario, ahora_, _en_curso(p)) if vigente else None,
         puede_proponer=usuario.rol == "estudiante" and _puede_escribir(p) and not hay_cita_activa(p.citas, ahora_),
         mensajes_inapropiados=_mensajes_inapropiados(db, p, usuario),
         puede_reportar=puede_reportar,
@@ -347,6 +347,9 @@ def enviar_mensaje(
         contexto = [c for (c,) in reversed(previos)]
     resultado = moderacion.moderar(texto, contexto)
     if not resultado.permitido:
+        if not resultado.se_guarda_como_evidencia:
+            # Jerga sin ánimo de ofender: solo se pide reescribir. No se guarda, no suma advertencias y no se avisa al otro.
+            raise HTTPException(status_code=422, detail=moderacion.MENSAJES_AL_EMISOR[resultado.categoria])
         bloqueo = sanciones.registrar_bloqueo(db, usuario, p, resultado, texto)
         db.commit()
         if bloqueo.baneado:

@@ -20,16 +20,22 @@ def hay_cita_activa(citas: Iterable[models.Cita], ahora: datetime) -> bool:
     return any(esta_activa(c.estado, c.fecha_hora, ahora) for c in citas if c.estado in ESTADOS_CITA)
 
 
-def cita_out(c: models.Cita, rol: str, ahora: datetime, en_curso: bool) -> CitaOut:
+def cita_out(c: models.Cita, usuario: models.Usuario, ahora: datetime, en_curso: bool) -> CitaOut:
+    rol = usuario.rol
     i = c.inasistencia
     inasistencia = None
     if i is not None:
+        soy_responsable = i.responsable_id == usuario.id
+        mi_texto = i.nota_estudiante if rol == "estudiante" else i.explicacion_paciente
         inasistencia = InasistenciaOut(
             id=i.id,
             tipo=i.tipo,
             estado=i.estado,
-            puede_explicar=rol == "paciente" and i.explicacion_paciente is None and i.estado == "Pendiente",
-            explicacion=i.explicacion_paciente if rol == "paciente" else None,   # el estudiante no la ve; la lee el administrador
+            responsable_rol="estudiante" if i.responsable_id == i.estudiante_id else "paciente",
+            contra_mi=soy_responsable,
+            puede_explicar=soy_responsable and mi_texto is None and i.estado == "Pendiente",
+            # Cada parte solo ve lo suyo; el administrador lee las dos versiones.
+            explicacion=mi_texto if soy_responsable else None,
         )
     return CitaOut(
         id=c.id,
@@ -38,9 +44,9 @@ def cita_out(c: models.Cita, rol: str, ahora: datetime, en_curso: bool) -> CitaO
         lugar=c.lugar,
         descripcion=c.notas,
         acciones=acciones_disponibles(c.estado, c.fecha_hora, rol, ahora, en_curso),
+        # Cancelar ahora ya cuenta como inasistencia (vale para el paciente y para el estudiante).
         cancelacion_tardia=(
-            rol == "paciente" and c.estado == "Aceptada" and c.fecha_hora > ahora
-            and en_margen_de_cancelacion(c.fecha_hora, ahora)
+            c.estado == "Aceptada" and c.fecha_hora > ahora and en_margen_de_cancelacion(c.fecha_hora, ahora)
         ),
         inasistencia=inasistencia,
     )

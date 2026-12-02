@@ -104,7 +104,7 @@
   }
 
   /* =====================================================================
-     INASISTENCIAS (pacientes que cancelaron tarde o no llegaron a una atención acordada)
+     INASISTENCIAS (pacientes o estudiantes que cancelaron tarde o no llegaron a una atención acordada)
   ===================================================================== */
   let filtroInasistencias = "Pendiente";
 
@@ -115,27 +115,29 @@
     const decision = resuelta
       ? tag(i.decision === "strike" ? "Strike aplicado" : "Descartada", i.decision === "strike" ? "rojo" : "gris", i.decision === "strike" ? "gavel" : "check")
       : "";
-    const conteo = `${i.inasistencias_paciente} inasistencia${i.inasistencias_paciente === 1 ? "" : "s"} · ${i.strikes_paciente} strike${i.strikes_paciente === 1 ? "" : "s"}`;
+    const conteo = `${i.inasistencias_responsable} inasistencia${i.inasistencias_responsable === 1 ? "" : "s"} · ${i.strikes_responsable} strike${i.strikes_responsable === 1 ? "" : "s"}`;
+    const rol = i.responsable_rol === "estudiante" ? "Estudiante" : "Paciente";
+    const otro = i.responsable_rol === "estudiante" ? "Paciente" : "Estudiante";
     return `
       <article class="fila fila--inasistencia">
-        <div class="fila__persona"><span class="avatar">${esc(iniciales(i.paciente_nombre))}</span>
-          <div><strong>${esc(i.paciente_nombre)}</strong>
-            <small>Estudiante: ${esc(i.estudiante_nombre)}${i.solicitud_codigo ? ` · ${esc(i.solicitud_codigo)}` : ""}</small></div></div>
+        <div class="fila__persona"><span class="avatar">${esc(iniciales(i.responsable_nombre))}</span>
+          <div><strong>${esc(i.responsable_nombre)}</strong>
+            <small>${rol} · ${otro}: ${esc(i.contraparte_nombre)}${i.solicitud_codigo ? ` · ${esc(i.solicitud_codigo)}` : ""}</small></div></div>
         <div class="fila__datos">
           ${tag(TIPOS_INASISTENCIA[i.tipo] || i.tipo, "ambar", "event_busy")}
           <span>Atención: ${esc(fechaLarga(i.cita_fecha_hora))}${i.cita_lugar ? ` · ${esc(i.cita_lugar)}` : ""}</span>
-          ${tag(conteo, i.strikes_paciente ? "rojo" : "gris")}
+          ${tag(conteo, i.strikes_responsable ? "rojo" : "gris")}
           ${decision}
         </div>
         <div class="versiones">
-          <div class="version"><small>Estudiante</small><p>${i.nota_estudiante ? esc(i.nota_estudiante) : "Sin nota."}</p></div>
-          <div class="version"><small>Paciente</small><p>${i.explicacion_paciente ? esc(i.explicacion_paciente) : "No escribió una explicación."}</p></div>
+          <div class="version"><small>Estudiante</small><p>${i.nota_estudiante ? esc(i.nota_estudiante) : "No escribió nada."}</p></div>
+          <div class="version"><small>Paciente</small><p>${i.explicacion_paciente ? esc(i.explicacion_paciente) : "No escribió nada."}</p></div>
           ${i.nota_admin ? `<div class="version"><small>Nota interna</small><p>${esc(i.nota_admin)}</p></div>` : ""}
         </div>
         ${resuelta ? "" : `
         <div class="fila__acciones">
-          <button type="button" class="btn btn--primary btn--sm" data-inasistencia="strike" data-id="${i.id}" data-nombre="${esc(i.paciente_nombre)}"><span class="material-symbols-rounded">gavel</span> Dar strike</button>
-          <button type="button" class="btn btn--ghost btn--sm" data-inasistencia="descartar" data-id="${i.id}" data-nombre="${esc(i.paciente_nombre)}"><span class="material-symbols-rounded">close</span> Descartar</button>
+          <button type="button" class="btn btn--primary btn--sm" data-inasistencia="strike" data-id="${i.id}" data-nombre="${esc(i.responsable_nombre)}"><span class="material-symbols-rounded">gavel</span> Dar strike</button>
+          <button type="button" class="btn btn--ghost btn--sm" data-inasistencia="descartar" data-id="${i.id}" data-nombre="${esc(i.responsable_nombre)}"><span class="material-symbols-rounded">close</span> Descartar</button>
         </div>`}
       </article>`;
   }
@@ -144,7 +146,7 @@
     const filtros = ["Pendiente", "Resuelto"].map((e) =>
       `<button type="button" class="filtro ${filtroInasistencias === e ? "filtro--activo" : ""}" data-filtro-inasistencias="${e}">${e === "Pendiente" ? "Pendientes" : "Resueltas"}</button>`).join("");
     const titulo = "Inasistencias";
-    const sub = "Pacientes que cancelaron con menos de 1 hora o no llegaron. Lee las dos versiones y decide si cuenta como strike.";
+    const sub = "Pacientes o estudiantes que cancelaron con menos de 1 hora o no llegaron. Lee las dos versiones y decide si cuenta como strike.";
     contenido.innerHTML = cabecera(titulo, sub, `<div class="admin__filtros">${filtros}</div>`) + `<p class="vacio-admin">Cargando…</p>`;
     const r = await llamar(`/api/admin/inasistencias?estado=${encodeURIComponent(filtroInasistencias)}`);
     if (seccion !== "inasistencias") return;

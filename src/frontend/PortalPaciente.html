@@ -127,6 +127,7 @@
             <textarea id="consulta-semantica" rows="2" maxlength="300" aria-label="Describe qué procedimiento buscas"
               placeholder="Ej: quiero una limpieza dental, necesito sacarme una muela, me falta un diente"></textarea>
           </div>
+          <p class="aviso-datos" id="aviso-datos-consulta-semantica" role="status" hidden></p>
           <div class="searchbox__bottom">
             <small>
               Esta búsqueda solo relaciona tus palabras con procedimientos; no es un diagnóstico ni reemplaza
@@ -155,6 +156,7 @@
             <textarea id="consulta" rows="2" maxlength="500" aria-label="Describe tu necesidad"
               placeholder="Siento molestia en una muela al comer cosas dulces y noto un punto oscuro cerca de la encía"></textarea>
           </div>
+          <p class="aviso-datos" id="aviso-datos-consulta" role="status" hidden></p>
           <small class="contador-caracteres" id="contador-consulta" aria-live="polite">0 / 500</small>
           <div class="searchbox__bottom">
             <div class="searchbox__filters">
@@ -248,7 +250,7 @@
       <h3>Qué ocurre con lo que escribes</h3>
       <p>
         Tu texto se envía a <strong>Gemini</strong>, la inteligencia artificial de Google, solo para entender qué procedimiento
-        describes. Antes de enviarlo, DentMatch quita de forma automática el RUT, teléfonos, correos, direcciones y nombres que detecte.
+        describes. Antes de enviarlo, DentMatch quita de forma automática el RUT, correos, teléfonos, direcciones, nombres y apellidos que detecte.
         No guardamos lo que escribes en esta búsqueda; solo se guarda si publicas una solicitud.
       </p>
       <h3>Lo que debes tener presente</h3>

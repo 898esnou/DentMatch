@@ -89,7 +89,9 @@ def _llamar_api_con_reintentos(lote: list[str], tipo_tarea: str) -> list[list[fl
                 isinstance(error, errors.APIError) and error.code not in CODIGOS_TEMPORALES
             )
             if es_definitivo or intento == MAX_REINTENTOS:
-                raise BuscadorNoDisponible(f"Falló la API de embeddings: {error}") from error
+                # Solo la clase y el código del error: el mensaje del servicio podría repetir lo que se envió.
+                detalle = f"{type(error).__name__}, código {getattr(error, 'code', 'desconocido')}"
+                raise BuscadorNoDisponible(f"Falló la API de embeddings ({detalle})") from None
             time.sleep(2**intento)  # espera 2 s, luego 4 s
 
 
@@ -130,14 +132,23 @@ def validar_catalogo(catalogo: list[dict]) -> None:
             )
         if not procedimiento["frases"]:
             raise ValueError(f"'{id_procedimiento}' no tiene frases")
+        cuando = procedimiento.get("cuando")
+        if cuando is not None and not 2 <= len(cuando) <= 3:
+            raise ValueError(f"'{id_procedimiento}' debe tener 2 o 3 puntos en \"cuando\" (tiene {len(cuando)})")
 
 
 def cargar_catalogo() -> tuple[list[dict], str]:
-    """Lee y valida el JSON. Devuelve (procedimientos, hash de su contenido)."""
-    contenido = RUTA_JSON.read_text(encoding="utf-8")
-    catalogo = json.loads(contenido)
+    """
+    Lee y valida el JSON. Devuelve (procedimientos, hash de lo que alimenta al índice de IA).
+
+    El hash solo cubre los ids y las frases: son lo único que se convierte en vectores. Así, cambiar un texto
+    que no es de búsqueda (la descripción o los puntos "cuándo se hace" de las tarjetas) no obliga a reconstruir
+    el índice, que en Vercel no se puede construir.
+    """
+    catalogo = json.loads(RUTA_JSON.read_text(encoding="utf-8"))
     validar_catalogo(catalogo)
-    return catalogo, hashlib.sha256(contenido.encode()).hexdigest()
+    base = json.dumps([[p["id"], p["frases"]] for p in catalogo], ensure_ascii=False, separators=(",", ":"))
+    return catalogo, hashlib.sha256(base.encode()).hexdigest()
 
 
 def construir_indice() -> tuple[np.ndarray, list[str], dict[str, dict]]:

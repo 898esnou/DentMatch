@@ -88,7 +88,7 @@ def avisar(db: Session, usuario_id: int, texto: str) -> None:
 # ---------------------------------------------------------------- advertencias
 def _strikes_vigentes(db: Session, ids: List[int]) -> dict:
     """
-    Strikes por inasistencia que todavía cuentan: {paciente_id: cantidad}.
+    Strikes por inasistencia que todavía cuentan: {usuario_id: cantidad} (de quien faltó, paciente o estudiante).
     Cuentan los de los últimos DIAS_ADVERTENCIAS días. Cuando un administrador reactiva una cuenta
     sancionada, lo anterior deja de contar (igual que las advertencias del chat): para no necesitar una
     columna nueva, en una cuenta activa solo cuentan los strikes posteriores al último cambio de estado.
@@ -96,15 +96,15 @@ def _strikes_vigentes(db: Session, ids: List[int]) -> dict:
     I, E = models.Inasistencia, models.EstadoCuenta
     desde = ahora() - timedelta(days=DIAS_ADVERTENCIAS)
     filas = (
-        db.query(I.paciente_id, func.count(I.id))
-        .outerjoin(E, E.usuario_id == I.paciente_id)
+        db.query(I.responsable_id, func.count(I.id))
+        .outerjoin(E, E.usuario_id == I.responsable_id)
         .filter(
-            I.paciente_id.in_(ids),
+            I.responsable_id.in_(ids),
             I.decision == "strike",
             I.fecha_resolucion >= desde,
             or_(E.usuario_id.is_(None), E.estado != "activo", I.fecha_resolucion >= E.actualizado_en),
         )
-        .group_by(I.paciente_id)
+        .group_by(I.responsable_id)
         .all()
     )
     return dict(filas)

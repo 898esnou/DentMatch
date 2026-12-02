@@ -308,8 +308,10 @@ class InasistenciaOut(BaseModel):
     id: int
     tipo: str                                   # 'cancelacion_tardia' | 'no_asistio'
     estado: str                                 # 'Pendiente' | 'Resuelto'
-    puede_explicar: bool = False                # el paciente aún puede escribir su explicación (opcional)
-    explicacion: Optional[str] = None
+    responsable_rol: str = "paciente"           # quién faltó: 'paciente' | 'estudiante'
+    contra_mi: bool = False                     # la inasistencia es de quien está mirando (él o ella faltó)
+    puede_explicar: bool = False                # quien faltó aún puede escribir su explicación (opcional)
+    explicacion: Optional[str] = None           # solo la ve quien la escribió; la lee el administrador
 
 
 class CitaOut(BaseModel):
@@ -462,13 +464,14 @@ class InasistenciaAdminOut(BaseModel):
     cita_fecha_hora: datetime
     cita_lugar: Optional[str] = None
     solicitud_codigo: Optional[str] = None
-    paciente_id: int
-    paciente_nombre: str
-    estudiante_nombre: str
-    nota_estudiante: Optional[str] = None
-    explicacion_paciente: Optional[str] = None
-    strikes_paciente: int                        # strikes ya aplicados a este paciente (esta incluida si ya se decidió)
-    inasistencias_paciente: int                  # inasistencias registradas del paciente en total
+    responsable_id: int
+    responsable_rol: str                         # 'paciente' | 'estudiante': quien canceló tarde o no llegó
+    responsable_nombre: str
+    contraparte_nombre: str
+    nota_estudiante: Optional[str] = None        # lo que dijo el estudiante
+    explicacion_paciente: Optional[str] = None   # lo que dijo el paciente
+    strikes_responsable: int                     # strikes ya aplicados a esta persona (esta incluida si ya se decidió)
+    inasistencias_responsable: int               # inasistencias registradas de esta persona en total
 
 
 class ResumenAdminOut(BaseModel):

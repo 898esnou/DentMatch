@@ -110,6 +110,7 @@ class PreguntaOut(BaseModel):
     nombre: str
     descripcion: str
     area: str
+    cuando: List[str] = []     # 2 o 3 situaciones en las que suele hacerse (ayudan a elegir)
 
 
 class EstudianteCoincidenciaOut(EstudianteOut):
@@ -282,6 +283,7 @@ def elegir_preguntas(resultados: List[dict], coincidencias: List[dict], catalogo
             continue
         preguntas.append(PreguntaOut(
             id=c["id"], nombre=datos.get("nombre_simple") or c["nombre"], descripcion=datos["descripcion"], area=c["area"],
+            cuando=datos.get("cuando", []),
         ))
         if len(preguntas) == MAX_PREGUNTAS:
             break
@@ -325,9 +327,9 @@ def consultar(
     else:
         try:
             resultados = buscar(texto_limpio, top_k=MAX_PROCEDIMIENTOS + MAX_PREGUNTAS, umbral=UMBRAL_CANDIDATOS)
-        except BuscadorNoDisponible:
-            # logger.exception guarda el error técnico, pero nunca el texto del paciente.
-            logger.exception("Falló la API de embeddings")
+        except BuscadorNoDisponible as error:
+            # Se registra el error técnico (sin el recorrido completo, que podría arrastrar el texto del paciente).
+            logger.error("Falló la API de embeddings: %s", error)
             raise HTTPException(
                 status_code=503,
                 detail="El buscador no está disponible por ahora. Puedes publicar tu solicitud igualmente.",

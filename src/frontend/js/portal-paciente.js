@@ -56,6 +56,96 @@ async function cargarResumen() {
   poner("stat-por-responder", r.notificaciones);
 }
 
+/* ---------- AVISO DE DATOS PERSONALES (mientras se escribe) ---------- */
+// Revisión rápida en el navegador: no sustituye al filtro del servidor, solo le da al paciente la oportunidad
+// de borrar lo que no hace falta (RUT, correo, teléfono, nombre) antes de enviarlo.
+const PATRONES_DATOS = [
+  ["un RUT", /(?<![\w.])\d{1,2}\.\d{3}\.\d{3}\s?-?\s?[\dkK]\b|(?<![\w.])\d{7,8}\s?-\s?[\dkK]\b|\b(?:rut|run)\b\D{0,6}\d/i],
+  ["un correo", /[\w.+-]+\s*(?:@|\(\s*at\s*\)|\[\s*at\s*\]|\barroba\b)\s*[\w-]+/i],
+  ["un teléfono", /(?:\+?56[\s-]?)?9[\s-]?\d{4}[\s-]?\d{4}|(?<![\w])\d{8,9}(?![\w])/],
+  ["un nombre", /\b(?:me llamo|mi nombre(?: completo)? es|mi nombre:|soy [A-ZÁÉÍÓÚÑ][a-záéíóúñ]+ [A-ZÁÉÍÓÚÑ])/i],
+  ["una dirección", /\b(?:vivo en|mi direcci[oó]n es|calle|avenida|pasaje)\s+\S+.*\d/i],
+];
+
+const detectarDatosPersonales = (texto) => PATRONES_DATOS.filter(([, patron]) => patron.test(texto)).map(([nombre]) => nombre);
+
+/**
+ * Antes de enviar, si el texto parece traer datos personales se le pregunta a la persona si quiere enviarlo igual.
+ * El botón "Sí" se habilita a los 3 segundos, para que lea el aviso y no lo confirme sin querer.
+ * `modo` es "buscar" o "publicar". Devuelve una promesa: true = enviar, false = volver a corregir.
+ */
+const ESPERA_CONFIRMACION_S = 3;
+function confirmarDatosPersonales(texto, modo) {
+  const encontrados = detectarDatosPersonales(texto);
+  if (!encontrados.length) return Promise.resolve(true);
+  const publicar = modo === "publicar";
+  return new Promise((resolver) => {
+    const dialogo = document.createElement("dialog");
+    dialogo.className = "dialogo-datos";
+    dialogo.setAttribute("aria-labelledby", "confirmar-datos-titulo");
+    dialogo.innerHTML = `
+      <div class="dialogo-datos__cabecera">
+        <span class="boton-datos__signo" aria-hidden="true">!</span>
+        <h2 id="confirmar-datos-titulo">Tu texto parece tener datos personales</h2>
+      </div>
+      <div class="dialogo-datos__cuerpo">
+        <p>Parece que escribiste <strong>${esc(encontrados.join(", "))}</strong>. No hace falta para ${publicar ? "publicar tu solicitud" : "buscar"}.</p>
+        <p>${publicar
+          ? "Si la publicas así, los estudiantes verán ese dato."
+          : "DentMatch intenta ocultarlo antes de enviar tu texto a Google (Gemini), pero el filtro no es perfecto."}</p>
+        <p class="dialogo-datos__nota">Te recomendamos borrarlo. ¿Quieres ${publicar ? "publicarla" : "enviarlo"} igual?</p>
+      </div>
+      <div class="dialogo-datos__pie">
+        <button type="button" class="btn btn--outline" data-confirmar="no">Voy a corregirlo</button>
+        <button type="button" class="btn btn--primary" data-confirmar="si" disabled aria-live="polite"></button>
+      </div>`;
+    const botonSi = dialogo.querySelector('[data-confirmar="si"]');
+    const etiqueta = publicar ? "Sí, publicar" : "Sí, enviar";
+    let restante = ESPERA_CONFIRMACION_S;
+    botonSi.textContent = `${etiqueta} (${restante})`;
+    const reloj = setInterval(() => {
+      restante -= 1;
+      if (restante > 0) {
+        botonSi.textContent = `${etiqueta} (${restante})`;
+        return;
+      }
+      clearInterval(reloj);
+      botonSi.textContent = etiqueta;
+      botonSi.disabled = false;
+    }, 1000);
+    const cerrar = (respuesta) => {
+      clearInterval(reloj);
+      if (dialogo.open) dialogo.close();
+      dialogo.remove();
+      resolver(respuesta);
+    };
+    dialogo.addEventListener("click", (e) => {
+      const boton = e.target.closest("[data-confirmar]");
+      if (boton && !boton.disabled) cerrar(boton.dataset.confirmar === "si");
+      else if (e.target === dialogo) cerrar(false);                       // clic en el fondo = volver a corregir
+    });
+    dialogo.addEventListener("cancel", (e) => { e.preventDefault(); cerrar(false); });   // tecla Esc
+    document.body.appendChild(dialogo);
+    dialogo.showModal();
+    dialogo.querySelector('[data-confirmar="no"]').focus();
+  });
+}
+
+function vincularAvisoDeDatos(idTexto, idAviso) {
+  const texto = document.getElementById(idTexto);
+  const aviso = document.getElementById(idAviso);
+  if (!texto || !aviso) return;
+  texto.addEventListener("input", () => {
+    const encontrados = detectarDatosPersonales(texto.value);
+    aviso.hidden = !encontrados.length;
+    if (!encontrados.length) return;
+    aviso.innerHTML = `<span class="material-symbols-rounded" aria-hidden="true">privacy_tip</span>
+      <span>Parece que escribiste ${esc(encontrados.join(", "))}. No hace falta para tu consulta: bórralo para cuidar tu privacidad.</span>`;
+  });
+}
+vincularAvisoDeDatos("consulta-semantica", "aviso-datos-consulta-semantica");
+vincularAvisoDeDatos("consulta", "aviso-datos-consulta");
+
 /* ---------- 3. PUBLICAR UNA SOLICITUD ---------- */
 function llenarAreas() {
   document.getElementById("area").innerHTML = AREAS
@@ -83,6 +173,7 @@ document.getElementById("search-form").addEventListener("submit", async (evento)
   evento.preventDefault();
   const texto = document.getElementById("consulta").value.trim();
   if (texto.length < 10) return mostrarAviso("Cuéntanos un poco más (mínimo 10 caracteres).", true);
+  if (!(await confirmarDatosPersonales(texto, "publicar"))) return document.getElementById("consulta").focus();
 
   const distancia = document.getElementById("distancia").value;
   const boton = document.getElementById("boton-publicar");
@@ -364,6 +455,8 @@ function bloquePreguntas(consulta) {
     <button type="button" class="pregunta" data-accion="elegir-procedimiento" data-id="${esc(p.id)}">
       <strong>${esc(p.nombre)}</strong>
       <small>${esc(p.descripcion)}</small>
+      ${(p.cuando || []).length ? `<span class="pregunta__cuando-titulo">Suele hacerse cuando:</span>
+        <ul class="pregunta__cuando">${p.cuando.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}
     </button>`).join("");
   return `<div class="preguntas"><p class="preguntas__titulo">${titulo}</p><div class="preguntas__lista">${tarjetas}</div></div>`;
 }
@@ -457,6 +550,7 @@ document.getElementById("consulta-form").addEventListener("submit", async (event
   evento.preventDefault();
   const texto = document.getElementById("consulta-semantica").value.trim();
   if (texto.length < 4) return mostrarAviso("Escribe al menos unas palabras sobre lo que necesitas.", true);
+  if (!(await confirmarDatosPersonales(texto, "buscar"))) return document.getElementById("consulta-semantica").focus();
 
   const boton = document.getElementById("boton-consulta");
   boton.disabled = true; // cada consulta usa la API de IA: evitamos envíos repetidos

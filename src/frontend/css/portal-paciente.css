@@ -239,6 +239,13 @@ body.tema-paciente {
 .dialogo-datos__nota { margin-top: 14px !important; padding: 10px 12px; border-radius: var(--radius-md); background: var(--warning-soft); color: #6b4300 !important; }
 .dialogo-datos__pie { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); }
 
+/* Aviso mientras se escribe: parece que hay datos personales en el texto */
+.aviso-datos {
+  display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; padding: 8px 12px; border-radius: var(--radius-md);
+  background: var(--warning-soft); border: 1px solid #f6d58a; color: #6b4300; font-size: 12.5px; line-height: 1.45;
+}
+.aviso-datos[hidden] { display: none; }
+
 /* Tarjetas de elección: ayudan cuando la búsqueda no está segura */
 .preguntas { display: flex; flex-direction: column; gap: 8px; }
 .preguntas__titulo { margin: 0; font-size: 13px; font-weight: 800; color: var(--text); }
@@ -250,6 +257,8 @@ body.tema-paciente {
 }
 .pregunta:hover, .pregunta:focus-visible { border-color: var(--primary); background: var(--primary-soft); outline: none; }
 .pregunta strong { font-size: 13.5px; font-weight: 800; }
+.pregunta__cuando-titulo { margin-top: 6px; font-size: 11px; font-weight: 800; letter-spacing: .02em; color: var(--primary); }
+.pregunta__cuando { margin: 2px 0 0; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; line-height: 1.4; color: var(--text-muted); }
 .pregunta small { font-size: 12px; line-height: 1.4; color: var(--text-muted); }
 .consulta__datos-ocultos { margin: 0; font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
 .consulta__datos-ocultos .material-symbols-rounded { font-size: 16px; }

@@ -5,6 +5,7 @@
     "area": "cirugia",
     "nombre_simple": "Sacar una muela o un diente",
     "descripcion": "Se saca un diente o muela que ya no se puede arreglar o que molesta mucho.",
+    "cuando": ["El diente está tan dañado que ya no se puede arreglar", "Una muela del juicio que molesta o está mal ubicada", "Dientes muy flojos por problemas en la encía"],
     "frases": [
       "Exodoncia",
       "Extracción dental",
@@ -48,6 +49,7 @@
     "area": "prevencion",
     "nombre_simple": "Limpieza dental",
     "descripcion": "Limpieza profesional para sacar el sarro y cuidar las encías.",
+    "cuando": ["Hay sarro acumulado o dientes manchados", "Las encías sangran al cepillarte", "Mal aliento por placa o sarro"],
     "frases": [
       "Profilaxis dental",
       "Limpieza dental",
@@ -90,6 +92,7 @@
     "area": "operatoria",
     "nombre_simple": "Arreglar una caries",
     "descripcion": "Se arregla un diente con caries o quebrado, rellenándolo con resina.",
+    "cuando": ["Caries pequeñas o medianas", "Un diente quebrado o con un borde roto", "Una tapadura que se salió o se gastó"],
     "frases": [
       "Restauración con resina",
       "Obturación dental",
@@ -132,6 +135,7 @@
     "area": "rehabilitacion",
     "nombre_simple": "Dientes postizos removibles",
     "descripcion": "Se reemplazan dientes que faltan con una pieza que se puede sacar y poner.",
+    "cuando": ["Faltan uno o varios dientes", "Necesitas masticar mejor", "Buscas una pieza que se pueda sacar y limpiar"],
     "frases": [
       "Prótesis removible",
       "Prótesis dental",
@@ -167,6 +171,7 @@
     "area": "diagnostico",
     "nombre_simple": "Revisión general",
     "descripcion": "Una revisión de toda la boca para saber qué necesitas.",
+    "cuando": ["No sabes qué te pasa o qué necesitas", "Hace mucho que no te revisas la boca", "Sientes sensibilidad o molestias sin causa clara"],
     "frases": [
       "Evaluación dental",
       "Control dental",
@@ -208,6 +213,7 @@
     "area": "endodoncia",
     "nombre_simple": "Tratamiento de conducto",
     "descripcion": "Se limpia el nervio de un diente con dolor fuerte o infección para poder conservarlo.",
+    "cuando": ["Caries muy profundas que llegaron al nervio", "Dolor fuerte que no te deja dormir", "Hinchazón o infección alrededor de una muela"],
     "frases": [
       "Endodoncia",
       "Tratamiento de conducto",
@@ -253,6 +259,7 @@
     "area": "periodoncia",
     "nombre_simple": "Tratamiento de encías",
     "descripcion": "Se tratan encías inflamadas, que sangran o se retiran, para que los dientes no se muevan.",
+    "cuando": ["Encías que sangran, duelen o se retraen", "Dientes que se mueven por problemas en la encía", "Mal aliento que no se quita con la limpieza"],
     "frases": [
       "Periodoncia",
       "Tratamiento periodontal",
@@ -296,6 +303,7 @@
     "area": "rehabilitacion",
     "nombre_simple": "Corona o funda dental",
     "descripcion": "Se cubre con una funda un diente muy dañado o ya tratado, para protegerlo.",
+    "cuando": ["Muela muy gastada o quebrada que ya no aguanta un arreglo", "Diente que ya tuvo conducto y necesita protección", "Una corona o funda que se soltó"],
     "frases": [
       "Corona dental",
       "Funda dental",

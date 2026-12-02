@@ -159,7 +159,7 @@ La aplicación se publica desde la rama `main`: cada `git push` genera un despli
 | `GEMINI_API_KEY` | Búsqueda con IA |
 | `GEMINI_API_KEY_MODERACION` | Moderación del chat (opcional; si falta se usa la anterior o solo las reglas) |
 
-Antes de publicar la versión con **atención acordada en el chat** hay que ejecutar en Supabase (SQL Editor) `src/migraciones/006_atencion_acordada.sql`: reutiliza la tabla `citas` y crea `inasistencias`. Si no se ejecuta, el chat sigue funcionando y solo falla «Acordar atención» con un aviso claro.
+Antes de publicar la versión con **atención acordada en el chat** hay que ejecutar en Supabase (SQL Editor) `src/migraciones/006_atencion_acordada.sql` (reutiliza la tabla `citas` y crea `inasistencias`) y después `src/migraciones/007_inasistencia_responsable.sql` (las inasistencias pueden ser del paciente o del estudiante; **ejecútala antes de publicar**, es compatible hacia atrás). Si no se ejecuta, el chat sigue funcionando y solo falla «Acordar atención» con un aviso claro.
 
 Importante: en Vercel el índice de la búsqueda no se puede construir, así que `src/app/datos/embeddings_cache.npz` debe viajar en el repositorio junto con `src/app/datos/procedimientos.json`. Si se cambia el catálogo, hay que regenerarlo con `python -m scripts.construir_cache` y subir ambos archivos.
 

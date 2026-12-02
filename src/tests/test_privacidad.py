@@ -18,7 +18,7 @@ from app.privacidad import anonimizar
     ("mi hija se llama Camila y tiene 8 años", "[NOMBRE]"),
     ("Soy Marcela Rojas", "[NOMBRE]"),
     ("vivo en Av. Los Aromos 1234 depto 5", "[DIRECCIÓN]"),
-    ("nací el 12/03/1990", "[FECHA DE NACIMIENTO]"),
+    ("nací el 12/03/1990", "[FECHA]"),
 ])
 def test_se_ocultan_los_datos_que_identifican(texto, marca):
     resultado, oculto = anonimizar(texto)
@@ -115,3 +115,96 @@ def test_las_palabras_comunes_solas_no_bastan_para_saltarse_la_ia(texto, monkeyp
 def test_una_insinuacion_con_palabras_de_coordinacion_sigue_bloqueada_por_reglas():
     r = moderacion.moderar("ven a mi depa a tomar algo y vemos la hora")
     assert r.categoria == "acoso" and r.fuente == "reglas"
+
+
+# ================================================================ RUT, correos y apellidos (lo prioritario)
+@pytest.mark.parametrize("texto, no_debe_quedar", [
+    ("mi rut es 12.345.678-5", "12.345.678"),
+    ("rut 12345678-5", "12345678"),
+    ("RUT: 12.345.678-K", "12.345.678"),
+    ("mi rut 12 345 678 5", "345 678"),
+    ("rut 12.345.678 5", "345.678"),
+    ("run: 12345678 5", "12345678"),
+    ("cédula de identidad 123456785", "123456785"),
+    ("carnet 12.345.678-5", "12.345.678"),
+    ("mi carnet es 12345678", "12345678"),
+    ("pasaporte AB123456", "AB123456"),
+])
+def test_el_rut_y_otros_documentos_no_se_escapan(texto, no_debe_quedar):
+    resultado, oculto = anonimizar(texto)
+    assert oculto and no_debe_quedar not in resultado
+
+
+@pytest.mark.parametrize("texto, no_debe_quedar", [
+    ("escríbeme a pamela.gonzalez@gmail.com", "pamela.gonzalez"),
+    ("mi correo es pame_g@hotmail.cl", "pame_g"),
+    ("pamela gonzalez arroba gmail punto com", "gmail"),
+    ("pame (arroba) gmail.com", "gmail"),
+    ("pame [at] hotmail [dot] cl", "hotmail"),
+    ("pame @ gmail . com", "gmail"),
+    ("pame.gonza arroba outlook punto es", "outlook"),
+    ("mi mail pame@gmail", "pame@gmail"),
+    ("PAMELA.G@DUOCUC.CL", "PAMELA"),
+])
+def test_los_correos_no_se_escapan_ni_escritos_a_la_antigua(texto, no_debe_quedar):
+    resultado, oculto = anonimizar(texto)
+    assert oculto and no_debe_quedar.lower() not in resultado.lower()
+
+
+@pytest.mark.parametrize("texto, no_debe_quedar", [
+    ("Hola soy Pamela González y me duele una muela", ["Pamela", "González"]),
+    ("soy la Pamela y me duele una muela", ["Pamela"]),
+    ("Juan Pérez, 34 años, me duele la encía", ["Juan", "Pérez"]),
+    ("juan perez tiene dolor de muela", ["juan", "perez"]),
+    ("atte. Camila Soto", ["Camila", "Soto"]),
+    ("mi hijo Benjamín de 7 años tiene una caries", ["Benjamín"]),
+    ("mi esposa Carolina necesita una limpieza", ["Carolina"]),
+    ("mi mamá, la señora Rosa Muñoz, necesita una prótesis", ["Rosa", "Muñoz"]),
+    ("mi dentista, el doctor Fernández, me dijo que necesito conducto", ["Fernández"]),
+    ("me atendió la Dra. Valenzuela", ["Valenzuela"]),
+    ("el Dr. Zúñiga Quispe me recomendó endodoncia", ["Zúñiga", "Quispe"]),
+    ("GONZÁLEZ MUÑOZ necesita una extracción", ["GONZÁLEZ", "MUÑOZ"]),
+    ("Juan Carlos Rojas Soto, me duele una muela", ["Juan", "Carlos", "Rojas", "Soto"]),
+    ("mi nombre: Juan Pérez", ["Juan", "Pérez"]),
+    ("vivo en la Villa Los Jardines, block 5", ["Jardines"]),
+    ("nací el 12 de marzo de 1990", ["1990", "12 de marzo"]),
+    ("me operaron el 3 de agosto de 2024", ["2024"]),
+    ("mi ig: pame_gonza", ["pame_gonza"]),
+])
+def test_los_apellidos_y_nombres_no_se_escapan(texto, no_debe_quedar):
+    resultado, oculto = anonimizar(texto)
+    assert oculto
+    for dato in no_debe_quedar:
+        assert dato.lower() not in resultado.lower(), (resultado, dato)
+
+
+@pytest.mark.parametrize("texto", [
+    "Me duele la muela de abajo y no puedo dormir",
+    "Tengo una caries en el Molar derecho",
+    "Gracias, necesito una limpieza dental",
+    "Hola Dra, quiero agendar una evaluación",
+    "Tengo la encía hinchada desde el lunes",
+    "Martes por la tarde me acomoda",
+    "Mi cita es el 4 de diciembre a las 15:30",
+    "Se me quebró un diente y me duele al masticar",
+    "Rosa de Lima me recomendó el Cesfam",
+    "Necesito un tratamiento de conducto o una corona",
+    "facebook es lento para cargar",
+])
+def test_no_se_ocultan_las_palabras_comunes(texto):
+    resultado, oculto = anonimizar(texto)
+    assert not oculto and resultado == texto
+
+
+def test_ninguna_frase_del_catalogo_se_modifica():
+    """Si el filtro tocara el catálogo, la búsqueda empezaría a fallar con consultas parecidas."""
+    import json
+    from app.busqueda_semantica import RUTA_JSON
+    for procedimiento in json.loads(RUTA_JSON.read_text(encoding="utf-8")):
+        for frase in procedimiento["frases"]:
+            assert anonimizar(frase) == (frase, False), frase
+
+
+def test_las_marcas_no_dejan_espacios_dobles():
+    resultado, _ = anonimizar("Hola, soy Juan Pérez y mi rut es 12.345.678-5, me duele la muela")
+    assert "  " not in resultado and "[RUT]" in resultado and "Pérez" not in resultado

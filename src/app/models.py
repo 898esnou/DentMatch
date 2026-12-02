@@ -366,8 +366,10 @@ class Cita(Base):
 
 class Inasistencia(Base):
     """
-    El paciente canceló con menos de 1 hora de aviso o no llegó a la atención acordada. El paciente puede
-    explicar lo ocurrido (opcional) y un administrador decide si cuenta como strike o se descarta.
+    Quien debía asistir (el paciente o el estudiante) canceló con menos de 1 hora de aviso o no llegó a la atención
+    acordada. `responsable_id` es esa persona. Cada parte tiene su propio texto: `nota_estudiante` es lo que dijo el
+    estudiante y `explicacion_paciente` lo que dijo el paciente (la nota de quien reporta o la explicación de quien
+    falló, que es opcional). Un administrador decide si cuenta como strike o se descarta.
     """
     __tablename__ = "inasistencias"
 
@@ -376,6 +378,7 @@ class Inasistencia(Base):
     postulacion_id = Column(Integer, ForeignKey("postulaciones.id", ondelete="SET NULL"))
     estudiante_id = Column(Integer, ForeignKey("usuarios.id", ondelete="CASCADE"), nullable=False)
     paciente_id = Column(Integer, ForeignKey("usuarios.id", ondelete="CASCADE"), nullable=False, index=True)
+    responsable_id = Column(Integer, ForeignKey("usuarios.id", ondelete="CASCADE"), nullable=False, index=True)
     tipo = Column(String(20), nullable=False)
     nota_estudiante = Column(Text)
     explicacion_paciente = Column(Text)
