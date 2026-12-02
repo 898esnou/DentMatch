@@ -58,16 +58,96 @@ async function cargarResumen() {
 
 /* ---------- AVISO DE DATOS PERSONALES (mientras se escribe) ---------- */
 // Revisión rápida en el navegador: no sustituye al filtro del servidor, solo le da al paciente la oportunidad
-// de borrar lo que no hace falta (RUT, correo, teléfono, nombre) antes de enviarlo.
+// de borrar lo que no hace falta (RUT, correo, teléfono, nombre, tarjeta, dirección...) antes de enviarlo.
+const sinTildes = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+// Dígito verificador de un RUT chileno (módulo 11): "12345678" -> "5". Igual que digito_verificador() en privacidad.py.
+function digitoVerificadorRut(cuerpo) {
+  let suma = 0, factor = 2;
+  for (const d of [...cuerpo].reverse()) {
+    suma += Number(d) * factor;
+    factor = factor === 7 ? 2 : factor + 1;
+  }
+  const resto = 11 - (suma % 11);
+  return resto === 11 ? "0" : resto === 10 ? "K" : String(resto);
+}
+// "123456785" o "12345678k" pegados: cuenta como RUT si el último dígito es el verificador correcto o es una K.
+const hayRutPegado = (texto) =>
+  [...texto.matchAll(/(?<![\w.])(\d{7,8})([\dkK])(?![\w])/g)]
+    .some((m) => m[2].toUpperCase() === "K" || digitoVerificadorRut(m[1]) === m[2].toUpperCase());
+
+function cumpleLuhn(digitos) {
+  let suma = 0;
+  [...digitos].reverse().forEach((c, i) => {
+    let d = Number(c);
+    if (i % 2 === 1) d = d * 2 > 9 ? d * 2 - 9 : d * 2;
+    suma += d;
+  });
+  return suma % 10 === 0;
+}
+const hayTarjeta = (texto) =>
+  [...texto.matchAll(/(?<![\w.])(?:\d[ -]?){12,18}\d(?![\w])/g)].some((m) => {
+    const solo = m[0].replace(/\D/g, "");
+    return solo.length >= 13 && solo.length <= 19 && cumpleLuhn(solo);
+  });
+const hayTelefonoConEtiqueta = (texto) =>
+  [...texto.matchAll(/\b(?:tel[eé]fono|tel|fono|celular|cel|whatsapp|wsp|wasap|contacto|n[uú]mero)\b[\s:.-]{0,6}(\+?\(?\d[\d\s.\-()]{5,18}\d)/gi)]
+    .some((m) => m[1].replace(/\D/g, "").length >= 7);
+
+// Nombres y apellidos: usa las listas de nombres-comunes.js (generadas desde el servidor). Los nombres sin otro
+// significado ("Benjamín", "felipe") avisan siempre; los que también son palabras ("Rosa", "Clara", "Tomás") solo
+// con mayúscula y una señal (un apellido al lado o "mi hijo", "la señora"...).
+function hayNombre(texto) {
+  if (typeof NOMBRES_PRIVACIDAD === "undefined") return false;
+  const N = NOMBRES_PRIVACIDAD;
+  const tokens = [...texto.matchAll(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/g)].map((m) => ({
+    n: sinTildes(m[0]), mayus: m[0][0] !== m[0][0].toLowerCase(), ini: m.index, fin: m.index + m[0].length,
+  }));
+  const entre = (a, b) => texto.slice(a.fin, b.ini);
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i], ant = tokens[i - 1], sig = tokens[i + 1];
+    if (N.seguros.has(t.n)) return true;
+    if (N.titulos.has(t.n) && sig && sig.mayus && !N.noNombre.has(sig.n) && /^\.?[ ]{1,2}$/.test(entre(t, sig))) return true;
+    if (!t.mayus) continue;
+    if (N.apellidos.has(t.n)) return true;
+    if (N.ambiguos.has(t.n)) {
+      const trasAviso = ant && N.contexto.has(ant.n) && /^,?[ ]{1,2}$/.test(entre(ant, t));
+      const juntoAOtro = sig && /^[ ]{1,2}$/.test(entre(t, sig))
+        && (N.apellidos.has(sig.n) || (sig.mayus && !N.noNombre.has(sig.n) && sig.n.length > 2));
+      if (trasAviso || juntoAOtro) return true;
+    }
+  }
+  return false;
+}
+
 const PATRONES_DATOS = [
-  ["un RUT", /(?<![\w.])\d{1,2}\.\d{3}\.\d{3}\s?-?\s?[\dkK]\b|(?<![\w.])\d{7,8}\s?-\s?[\dkK]\b|\b(?:rut|run)\b\D{0,6}\d/i],
+  ["un RUT", (t) =>
+    /(?<![\w.])\d{1,2}\.\d{3}\.\d{3}\s?-?\s?[\dkK]\b|(?<![\w.])\d{7,8}\s?-\s?[\dkK]\b|\b(?:rut|run)\b\D{0,6}\d/i.test(t)
+    || /(?<![\w.])\d{1,2}[ .]\d{3}[ .]\d{3}\s*-?\s*[\dkK]\b/.test(t)
+    || /(?<![\w.$])(?<!\$ )[1-9]\d\.\d{3}\.\d{3}(?![\w.,])/.test(t)
+    || hayRutPegado(t)],
   ["un correo", /[\w.+-]+\s*(?:@|\(\s*at\s*\)|\[\s*at\s*\]|\barroba\b)\s*[\w-]+/i],
-  ["un teléfono", /(?:\+?56[\s-]?)?9[\s-]?\d{4}[\s-]?\d{4}|(?<![\w])\d{8,9}(?![\w])/],
-  ["un nombre", /\b(?:me llamo|mi nombre(?: completo)? es|mi nombre:|soy [A-ZÁÉÍÓÚÑ][a-záéíóúñ]+ [A-ZÁÉÍÓÚÑ])/i],
-  ["una dirección", /\b(?:vivo en|mi direcci[oó]n es|calle|avenida|pasaje)\s+\S+.*\d/i],
+  ["un teléfono", (t) =>
+    /(?:\+?56[\s-]?)?9[\s-]?\d{4}[\s-]?\d{4}|(?<![\w])\d{8,9}(?![\w])/.test(t)
+    || /(?<![\w])(?:\+?\s?56[\s\-.]?)?9(?:[\s\-.]?\d){8}(?![\w])/.test(t)
+    || /(?<![\w])(?:\+?\s?56[\s\-.]?)?\(?(?:2\)?(?:[\s\-.]?\d){8}|(?:3[2-5]|4[1-5]|5[1-8]|6[1-5]|7[1-5])\)?(?:[\s\-.]?\d){7})(?![\w])/.test(t)
+    || /(?<![\w])\+\d{1,3}(?:[\s\-.]?\d){8,11}(?![\w])/.test(t)
+    || /(?:\b(?:cero|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\b[\s,.-]*){7,}/i.test(t)
+    || hayTelefonoConEtiqueta(t)],
+  ["un nombre o apellido", (t) =>
+    /\b(?:me llamo|mi nombre(?: completo)? es|mi nombre:|mi apellido es|soy [A-ZÁÉÍÓÚÑ][a-záéíóúñ]+ [A-ZÁÉÍÓÚÑ])/i.test(t)
+    || hayNombre(t)],
+  ["una dirección", /\b(?:vivo en|mi direcci[oó]n es|calle|avenida|pasaje)\s+\S+.*\d|\b(?:villa|poblaci[oó]n|condominio|residencial)\s+[A-ZÁÉÍÓÚÑ]/i],
+  ["una tarjeta o cuenta bancaria", (t) =>
+    hayTarjeta(t) || /\b(?:n[uú]mero de cuenta|n[°º]? de cuenta|cuenta(?: rut| vista| corriente| de ahorros?)?|cta\.?)\b[\s:.-]{0,6}\d[\d\s.-]{5,20}\d/i.test(t)],
+  ["una patente", /(?<![\w])(?:[BCDFGHJKLPRSTVWXYZ]{4}[\s-]?\d{2}|[A-Z]{2}[\s-]?\d{4})(?![\w])|\bpatente\b[\s:.-]{0,4}[A-Za-z]{2,4}[\s-]?\d{2,4}\b/],
+  ["una fecha de nacimiento u otra fecha completa",
+    /\b\d{1,2}\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:de|del)\s+\d{4}\b|\b\d{1,2}[/.-]\d{1,2}[/.-]\d{4}\b/i],
+  ["un enlace o usuario de red social", /(?:https?:\/\/|www\.)\S+|(?<![\w])@[A-Za-z0-9_.]{3,}|\b(?:instagram|insta|ig|facebook|tiktok|twitter|telegram)\s*[:=]\s*@?[A-Za-z0-9_.]{3,}/i],
 ];
 
-const detectarDatosPersonales = (texto) => PATRONES_DATOS.filter(([, patron]) => patron.test(texto)).map(([nombre]) => nombre);
+const detectarDatosPersonales = (texto) =>
+  PATRONES_DATOS.filter(([, patron]) => (typeof patron === "function" ? patron(texto) : patron.test(texto))).map(([nombre]) => nombre);
 
 /**
  * Antes de enviar, si el texto parece traer datos personales se le pregunta a la persona si quiere enviarlo igual.

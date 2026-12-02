@@ -57,6 +57,84 @@ osvaldo pascual plinio reinaldo rene rolando ruben salvador santiago saul sandro
 wilson yerko zacarias
 """.split())
 
+# --- Ampliación (dic-2026): más nombres y apellidos frecuentes en Chile, hombres y mujeres. ---------------------
+# Los nombres de esta lista se ocultan solos, con o sin mayúscula ("benjamin", "Felipe"), salvo los de
+# NOMBRES_AMBIGUOS, que además son palabras comunes y exigen una señal (ver privacidad.py).
+_NOMBRES_EXTRA = """
+abel adan adolfo adrian alan alexander alex alfonso alfredo alonso alvaro ambrosio anselmo anthony antonio aquiles
+ariel arnaldo arnoldo aurelio axel baltazar bartolome basilio belisario benedicto bernabe braulio brian bryan
+cayetano celso cipriano conrado constantino cornelio damian dagoberto dilan dionisio donaldo edmundo edison edwin
+efrain eleazar eliseo emanuel erick erwin esequiel eusebio evaristo ezequiel fabio facundo federico felix fermin
+florencio florentino francis franco fredy freddy gael gerardo geraldo gerson gilberto giovanni gregorio hans harold
+helmut hernan hernando hilario hipolito honorio horacio ismael israel ivo jacob jacinto jairo jean jeison jeisson
+jhon john jonas jordan josue joel juvenal kenneth kurt lenin leonel lisandro lucio luciano ludwig macario manfred
+marcial marcelino mauro maximo mathias michael milton misael moises nahuel narciso natalio nicanor nilo noe norberto
+olegario omar otto ovidio paulo paulino pio porfirio quintin raimundo ramiro reynaldo rigoberto robinson rodolfo
+rogelio roger romulo ronald rosendo sabino santos selim servando severino silvano silvestre stefano steven teodoro
+teofilo thomas tiago timoteo tobias tulio ubaldo valerio venancio vladimir waldo walter wladimir yeison yonathan
+yordan zenon aaron jeremy luka oliver ricardo nicolas lukas bautista sergio ariel cristobal gerald emmanuel yerko
+caupolican nelson elvis ronny marlon jhonny johnny bayron wilmer yeferson jefferson alan alain andy anderson
+pepe nacho beto lucho nico seba mati javi gabo pame cami pancha paty naty fran cata dani vero mari kari pauli
+abigail adela adelina adriana agnes aida alejandra alexandra amalia amelia anabel anahi anastasia angela angelica
+angelina anita antonella antonieta araceli ariadna ariela astrid aurelia ayleen ailen aylin ayelen belen bernardita
+bianca brenda brigida camelia candelaria carina carlota caroline casandra celia celinda clarisa clementina clotilde
+colomba corina cornelia dafne dagmar damaris dania dayana deborah denisse diana dina dominga dora dorotea edith
+edita eleonora elisa elsa elvira emelina erika ester estefania estela eva evelyn fabiola felicia filomena fiorella
+francesca gabriela geraldine gisela gladys greta haydee helen helena herminia hilda irene isabela isolda ivette
+jenifer jennifer joan josefina jovita judith julia juliana julieta karina katherine katiuska kathy kiara laila
+leticia liliana lina liliam lissette livia loreto lucila luciana lupe magaly malena manuela marcia mabel margot
+mariluz marion marlene marta martha matilde maura mayra melanie melissa michelle mirta mirella mireya mia micaela
+naomi natacha nayareth nicole nidia noemi nora nuria odette olivia ofelia paulina pamela pascale priscila rafaela
+regina renata rita roxana rosana rosita ruth sabina salome samanta sabrina selena serena shirley silvana simona
+soraya stephanie tabita tania tatiana thais tiara valeria vanesa vania virginia vivian wendy yanet yanira yaritza
+yesenia yohana yuliana zoila zulema amaya maia montserrat monserrat rayen emily sophia paulette pascuala millaray
+ignacia fabiana ximenita yasmin yamila jocelyn jocelyne scarlett scarlet giselle gisselle arlette ariana abril
+maria jose juana bernarda elba erna eloisa elcira edelmira ema emma enriqueta ernestina eufemia fresia gilda
+graciela herminda hortensia idalia ilse iris? ivonne jessenia judit karol katia kimberly lesly leslie liza lizette
+lucrecia luisa lusia mabel macarena magdalena mara marcela margarita mariana marianela maricel maritza marjorie
+marlen marta meche melania mercedes micaela mirna nadia nancy natalia nelly nerea nicol nilda nury oriana paola
+pamela patricia paz perla pia rebeca rocio romina rosa rosalia rosario ruby sandra sara sheila silvia sonia
+susan susana tamara tatiana teresa tiffany ursula valentina vanessa veronica victoria viviana yadira yamileth yasna
+yenny yessenia ymelda zaida
+""".replace("?", "").split()
+
+# Nombres que además son palabras comunes ("una explicación clara", "tomas pastillas", "el mar", "la paz"):
+# solo se ocultan con mayúscula y una señal (junto a un apellido, tras "mi hijo", "la señora"...).
+NOMBRES_AMBIGUOS = frozenset("""
+rosa pilar soledad victoria trinidad mercedes blanca pia luz paz sol angel amparo consuelo dolores esperanza flor
+gloria mar nieves rocio santiago salvador tomas marco aurora alba perla margarita azucena jazmin jasmin violeta
+celeste estrella carmen cruz lourdes milagros socorro guadalupe cielo dulce abril domingo fidel leon justo benito
+clemente pascual belen caridad concepcion encarnacion natividad asuncion mariposa clara marina paloma alma alondra
+dalia iris bella pancha julio marzo
+""".split())
+
+NOMBRES = NOMBRES | frozenset(_NOMBRES_EXTRA)
+# Nombres sin otro significado: se ocultan donde aparezcan, con o sin mayúscula.
+NOMBRES_SEGUROS = NOMBRES - NOMBRES_AMBIGUOS
+
+_APELLIDOS_EXTRA = """
+acevedo acosta adasme aguayo ahumada alamos alegria alvarado anabalon angulo aracena araos arcos arenas arevalo
+arrue avaria avello azocar baez bahamonde balladares barrientos barrera barrios basaure bello beltran benavides
+benavente berroeta bertin blest bocaz borquez bruce bunster cabello camano campillay canas carcamo careaga carvallo
+casas castellon cavieres cea celis cerpa chamorro cienfuegos cisterna colipi collao colomer conejeros corral
+corvalan crespo cuadra cuellar cumsille davila delgadillo duenas elorza epul esparza estay etcheverry fernandes
+ferreira figueredo fica fuentealba galdames garces gavilan gordillo grez hoyos huaiquil hueque inzunza jaramillo
+lamas lazo lecaros lepe lira lorca luengo macaya madariaga madrid maffei maira manquel manzano marchant marinan
+marin marambio maureira mayorga medel mejias melo mena mendez mendoza meza mieres morande morel mosqueira
+nancupil navea neculman noriega nunez ocares olea olguin otero padilla paillalef paineo parada peralta pereda
+portales prado prieto puga quevedo quinones quintero quispe rabanal rangel recabarren redondo ricci rivero robledo
+rubio sabando saldias salas samaniego sanmartin santelices sarabia sierra solorza sosa suazo tabilo tenorio tirado
+torrejon tudela urra urrea valencia varela vazquez vidal vigil villalobos villalon villar vivanco yanez zarate
+zuniga zuleta alcayaga alfaro almendras alvear amaya anguita arratia astorga atenas ayarza bahamondes balbontin
+banados barrientos bassaure bernal bizama bolivar bravo brevis bustamante cabrales cabrera calbucura calfuman
+campusano cantero cares carrasco casanueva castro catrileo cayupi cayuqueo chaparro cheuquel chiguay choque
+cofre colihuinca collio cona coñoman cordero cortez cuyul de-la-fuente donoso echeverria eyzaguirre fierro
+flores fuentes gaete galleguillos garay gutierrez hualpa huenchulaf huerta hurtado ibanez jorquera lagos lillo
+llancaleo loncon lopez lumaco manquilef marileo mellado melillan millalonco millape montalva montiel nahuelcoy
+nahuelhual naupayante painecura pilquiman quidel quiroz raguileo ramirez reuque rain rupayan segovia
+""".replace("de-la-fuente", "").split()
+APELLIDOS = APELLIDOS | frozenset(_APELLIDOS_EXTRA)
+
 # Palabras que anuncian el nombre de alguien ("mi hijo Benjamín", "la señora Rosa", "el doctor Pérez").
 CONTEXTO_NOMBRE = frozenset("""
 hijo hija hijos hijas esposo esposa marido mujer pareja polola pololo mama papa madre padre hermano hermana abuelo
