@@ -69,6 +69,8 @@ function abrirFormulario(config) {
     }
     control.id = `f-${c.nombre}`;
     control.name = c.nombre;
+    if (c.inputmode) control.inputMode = c.inputmode;
+    if (c.filtrar) control.addEventListener("input", () => { control.value = c.filtrar(control.value); });
     if (c.maxlength && ["text", "textarea", undefined].includes(c.tipo)) control.maxLength = c.maxlength;
     if (c.placeholder) control.placeholder = c.placeholder;
     if (c.tipo === "checkbox") control.checked = Boolean(c.valor);

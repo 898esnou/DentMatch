@@ -77,6 +77,7 @@
   function pintarSeccion() {
     if (seccion === "reportes") return verReportes();
     if (seccion === "inasistencias") return verInasistencias();
+    if (seccion === "publicaciones") return verPublicaciones();
     if (seccion === "verificaciones") return verVerificaciones();
     if (seccion === "cuentas") return verCuentas();
     return verResumen();
@@ -100,6 +101,7 @@
     contador("cnt-reportes", r.data.reportes_pendientes);
     contador("cnt-verificaciones", r.data.verificaciones_pendientes);
     contador("cnt-inasistencias", r.data.inasistencias_pendientes || 0);
+    contador("cnt-publicaciones", r.data.publicaciones_pendientes || 0);
     return r.data;
   }
 
@@ -366,6 +368,157 @@
   });
 
   /* =====================================================================
+     PUBLICACIONES (lo que publican pacientes y estudiantes, y los reportes de publicaciones)
+  ===================================================================== */
+  let vistaPublicaciones = "Pendiente";         // "Pendiente" | "Resuelto" | "todas"
+  let tipoPublicacion = "";
+  let busquedaPublicaciones = "";
+  let usuarioPublicaciones = null;              // { id, nombre } si se llegó desde Cuentas
+  let temporizadorPublicaciones = null;
+  let reportadas = [];
+
+  const DECISIONES_PUB = {
+    descartar: ["Sin medidas", "gris"], advertencia: ["Advertencia", "ambar"], suspension: ["Time-out", "ambar"],
+    baneo: ["Baneada", "rojo"], agrupado: ["Cerrado junto a otro reporte", "gris"],
+  };
+
+  function tarjetaReportada(x) {
+    const resuelta = x.estado === "Resuelto";
+    const [texto, color] = DECISIONES_PUB[x.decision] || ["", "gris"];
+    const veces = x.reportes_de_esta_publicacion > 1 ? tag(`${x.reportes_de_esta_publicacion} reportes de esta publicación`, "rojo") : "";
+    const boton = (decision, icono, etiqueta, clase) =>
+      `<button type="button" class="btn ${clase} btn--sm" data-publicacion="${decision}" data-id="${x.id}"><span class="material-symbols-rounded">${icono}</span> ${etiqueta}</button>`;
+    return `
+      <article class="fila">
+        <div class="fila__persona"><span class="avatar">${esc(iniciales(x.reportado.nombre))}</span>
+          <div><strong>${esc(x.reportado.nombre)}</strong>
+            <small>Paciente${x.codigo ? ` · ${esc(x.codigo)} (${esc(x.estado_publicacion)})` : " · publicación eliminada"} · reportó ${esc(x.reportante || "una cuenta eliminada")} · ${esc(fechaRel(x.fecha_creacion))}</small></div></div>
+        <div class="fila__datos">
+          ${tag(x.motivo, "ambar", "flag")} ${tagCuenta(x.reportado.estado_cuenta)}
+          <span>${x.reportado.advertencias} advertencia(s) vigente(s)</span> ${veces}
+          ${resuelta ? tag(x.decision === "suspension" ? `Time-out de ${x.dias} día(s)` : texto, color) : ""}
+        </div>
+        <div class="versiones">
+          <div class="version"><small>Publicación reportada</small><p>${esc(x.publicacion)}</p></div>
+          ${x.publicacion_actual ? `<div class="version"><small>La cambió después</small><p>${esc(x.publicacion_actual)}</p></div>` : ""}
+          ${x.detalle ? `<div class="version"><small>Lo que dice quien reporta</small><p>${esc(x.detalle)}</p></div>` : ""}
+          ${x.nota_admin ? `<div class="version"><small>Nota interna</small><p>${esc(x.nota_admin)}</p></div>` : ""}
+        </div>
+        ${resuelta ? "" : `<div class="fila__acciones">
+          ${boton("advertencia", "warning", "Advertencia", "btn--primary")}
+          ${boton("suspension", "schedule", "Time-out", "btn--outline")}
+          ${boton("baneo", "block", "Banear", "btn--outline")}
+          ${boton("descartar", "check", "No hacer nada", "btn--ghost")}
+        </div>`}
+      </article>`;
+  }
+
+  function tarjetaPublicacion(p) {
+    return `
+      <article class="fila">
+        <div class="fila__persona"><span class="avatar">${esc(iniciales(p.autor))}</span>
+          <div><strong>${esc(p.autor)}</strong><small>${esc(p.codigo)}${p.fecha ? ` · ${esc(fechaRel(p.fecha))}` : ""}</small></div></div>
+        <div class="fila__datos">${tagRol(p.tipo)} ${tag(p.estado, "gris")} <span>${esc(p.area_nombre)}</span></div>
+        <div class="versiones"><div class="version"><small>${esc(p.titulo)}</small><p>${esc(p.texto)}</p></div></div>
+      </article>`;
+  }
+
+  function filtrosPublicaciones() {
+    return [["Pendiente", "Reportadas"], ["Resuelto", "Resueltas"], ["todas", "Todas las publicaciones"]].map(([valor, texto]) =>
+      `<button type="button" class="filtro ${vistaPublicaciones === valor ? "filtro--activo" : ""}" data-vista-publicaciones="${valor}">${texto}</button>`).join("");
+  }
+
+  async function verPublicaciones(soloLista = false) {
+    const todas = vistaPublicaciones === "todas";
+    const subtitulo = todas
+      ? "Solicitudes de pacientes y requerimientos de estudiantes, lo más nuevo primero."
+      : "Publicaciones de pacientes reportadas por estudiantes. Una advertencia dura 30 días; a la tercera la cuenta se bloquea.";
+    if (!soloLista || !document.getElementById("lista-publicaciones")) {
+      const buscador = todas ? `
+        <input type="search" class="admin__buscar" id="buscar-publicaciones" placeholder="Nombre, correo o texto" aria-label="Buscar publicaciones" value="${esc(busquedaPublicaciones)}" />
+        <select class="admin__select" id="tipo-publicacion" aria-label="Quién publicó">
+          <option value="">Todos</option><option value="paciente">Pacientes</option><option value="estudiante">Estudiantes</option>
+        </select>
+        ${usuarioPublicaciones ? `<button type="button" class="filtro filtro--activo" data-quitar-usuario>Solo ${esc(usuarioPublicaciones.nombre)} ✕</button>` : ""}` : "";
+      contenido.innerHTML = cabecera("Publicaciones", subtitulo, `<div class="admin__filtros">${filtrosPublicaciones()}${buscador}</div>`)
+        + `<div id="lista-publicaciones"><p class="vacio-admin">Cargando…</p></div>`;
+      if (todas) document.getElementById("tipo-publicacion").value = tipoPublicacion;
+    }
+    const vista = vistaPublicaciones;
+    const params = new URLSearchParams();
+    if (todas) {
+      if (tipoPublicacion) params.set("tipo", tipoPublicacion);
+      if (busquedaPublicaciones.trim()) params.set("q", busquedaPublicaciones.trim());
+      if (usuarioPublicaciones) params.set("usuario_id", usuarioPublicaciones.id);
+    } else params.set("estado", vista);
+    const r = await llamar(`/api/admin/publicaciones${todas ? "" : "/reportes"}?${params}`);
+    const caja = document.getElementById("lista-publicaciones");
+    if (seccion !== "publicaciones" || vista !== vistaPublicaciones || !caja) return;
+    if (r.ok && !todas) reportadas = r.data;
+    caja.innerHTML = !r.ok ? vacio("sync_problem", textoDeError(r, "No se pudieron cargar las publicaciones."))
+      : r.data.length ? `<div class="filas">${r.data.map(todas ? tarjetaPublicacion : tarjetaReportada).join("")}</div>`
+      : vacio("task_alt", todas ? "No hay publicaciones que coincidan." : vista === "Pendiente" ? "No hay publicaciones reportadas por revisar." : "Aún no hay reportes resueltos.");
+  }
+
+  function decidirPublicacion(id, decision) {
+    const x = reportadas.find((y) => y.id === id);
+    if (!x) return;
+    const nombre = x.reportado.nombre;
+    const nota = { nombre: "nota", etiqueta: "Nota interna (opcional, solo la ven los administradores)", tipo: "textarea", maxlength: 500 };
+    const mensaje = { nombre: "mensaje", etiqueta: "Mensaje para el paciente (opcional)", tipo: "textarea", maxlength: 300 };
+    const opciones = {
+      advertencia: { titulo: "Registrar advertencia", boton: "Dar advertencia",
+        descripcion: `${nombre} lleva ${x.reportado.advertencias} advertencia(s) vigente(s). Con 3 en 30 días la cuenta se bloquea. Se le avisará.`,
+        campos: [{ nombre: "retirar", etiqueta: "Retirar además la publicación", tipo: "checkbox", valor: true }, mensaje, nota] },
+      suspension: { titulo: "Dar time-out", boton: "Aplicar time-out",
+        descripcion: `${nombre} no podrá entrar durante ese tiempo. Sus publicaciones y postulaciones activas se cancelan.`,
+        campos: [{ nombre: "dias", etiqueta: "Duración", tipo: "select", requerido: true, valor: "7",
+          opciones: [1, 3, 7, 15, 30].map((n) => ({ valor: String(n), texto: n === 1 ? "1 día" : `${n} días` })) }, mensaje, nota] },
+      baneo: { titulo: "Banear cuenta", boton: "Confirmar baneo",
+        descripcion: `${nombre} quedará bloqueado sin fecha de término. Sus publicaciones y postulaciones activas se cancelan.`, campos: [nota] },
+      descartar: { titulo: "No hacer nada", boton: "Cerrar reporte",
+        descripcion: "La publicación y la cuenta no cambian. Quien reportó recibirá un aviso de que se revisó.", campos: [nota] },
+    }[decision];
+    abrirFormulario({
+      titulo: opciones.titulo, descripcion: opciones.descripcion, textoBoton: opciones.boton, campos: opciones.campos,
+      onEnviar: async (v) => {
+        const cuerpo = { decision, nota: v.nota, mensaje: v.mensaje };
+        if (decision === "suspension") cuerpo.dias = Number(v.dias);
+        if (decision === "advertencia") cuerpo.retirar = v.retirar;
+        const r = await llamar(`/api/admin/publicaciones/reportes/${id}/resolver`, "POST", cuerpo);
+        if (!r.ok) return { ok: false, error: textoDeError(r) };
+        mostrarAviso("Decisión guardada.");
+        actualizarContadores();
+        verPublicaciones(true);
+        return { ok: true };
+      },
+    });
+  }
+
+  contenido.addEventListener("click", (e) => {
+    const vista = e.target.closest("[data-vista-publicaciones]");
+    if (vista) { vistaPublicaciones = vista.dataset.vistaPublicaciones; usuarioPublicaciones = null; return verPublicaciones(); }
+    if (e.target.closest("[data-quitar-usuario]")) { usuarioPublicaciones = null; return verPublicaciones(); }
+    const d = e.target.closest("[data-publicacion]");
+    if (d) return decidirPublicacion(Number(d.dataset.id), d.dataset.publicacion);
+    const ver = e.target.closest("[data-ver-publicaciones]");
+    if (ver) {
+      vistaPublicaciones = "todas"; tipoPublicacion = ""; busquedaPublicaciones = "";
+      usuarioPublicaciones = { id: ver.dataset.verPublicaciones, nombre: ver.dataset.nombre };
+      return irA("publicaciones");
+    }
+  });
+  contenido.addEventListener("change", (e) => {
+    if (e.target.id === "tipo-publicacion") { tipoPublicacion = e.target.value; verPublicaciones(true); }
+  });
+  contenido.addEventListener("input", (e) => {
+    if (e.target.id !== "buscar-publicaciones") return;
+    busquedaPublicaciones = e.target.value;
+    clearTimeout(temporizadorPublicaciones);
+    temporizadorPublicaciones = setTimeout(() => verPublicaciones(true), 350);
+  });
+
+  /* =====================================================================
      VERIFICACIONES (certificados de alumno regular)
   ===================================================================== */
   const ESTADOS_VERIF = ["En Verificación", "No verificado", "Activo", "Rechazado", ""];
@@ -525,6 +678,7 @@
           <div class="fila__datos">${tagRol(c.rol)} ${tagCuenta(c.estado_cuenta)}
             ${c.suspendido_hasta ? `<span>hasta el ${esc(new Date(c.suspendido_hasta).toLocaleDateString("es-CL"))}</span>` : ""}
             <span>${c.advertencias} advertencia(s)</span><span>·</span><span>${c.reportes_recibidos} reporte(s)</span></div>
+          <div class="fila__acciones"><button type="button" class="btn btn--ghost btn--sm" data-ver-publicaciones="${c.id}" data-nombre="${esc(c.nombre_completo)}"><span class="material-symbols-rounded">article</span> Ver publicaciones</button></div>
           ${c.estado_cuenta !== "activo" ? `<div class="fila__acciones"><button type="button" class="btn btn--ghost btn--sm" data-levantar="${c.id}" data-nombre="${esc(c.nombre_completo)}"><span class="material-symbols-rounded">lock_open</span> Levantar sanción</button></div>` : ""}
         </div>`).join("")}</div>`
       : vacio("search_off", "No hay cuentas que coincidan.");
@@ -573,6 +727,7 @@
         ${m("flag", "Reportes pendientes", r.reportes_pendientes, "reportes", true)}
         ${m("smart_toy", "Automáticos pendientes", r.reportes_automaticos_pendientes, "reportes", true)}
         ${m("task_alt", "Resueltos en 30 días", r.reportes_resueltos_30d, "reportes", false)}
+        ${m("article", "Publicaciones reportadas", r.publicaciones_pendientes || 0, "publicaciones", true)}
         ${m("block", "Cuentas baneadas", r.cuentas_baneadas, "cuentas", false)}
         ${m("schedule", "Cuentas en time-out", r.cuentas_suspendidas, "cuentas", false)}
         ${m("school", "Certificados por revisar", r.verificaciones_pendientes, "verificaciones", true)}
@@ -598,7 +753,7 @@
   /* ---------- arranque y refresco ---------- */
   window.addEventListener("hashchange", () => {
     const destino = location.hash.slice(1);
-    if (["reportes", "inasistencias", "verificaciones", "cuentas", "resumen"].includes(destino) && destino !== seccion) irA(destino);
+    if (["reportes", "inasistencias", "publicaciones", "verificaciones", "cuentas", "resumen"].includes(destino) && destino !== seccion) irA(destino);
   });
 
   setInterval(async () => {
@@ -609,5 +764,5 @@
 
   const inicial = location.hash.slice(1);
   actualizarContadores();
-  irA(["reportes", "inasistencias", "verificaciones", "cuentas", "resumen"].includes(inicial) ? inicial : "reportes");
+  irA(["reportes", "inasistencias", "publicaciones", "verificaciones", "cuentas", "resumen"].includes(inicial) ? inicial : "reportes");
 })();

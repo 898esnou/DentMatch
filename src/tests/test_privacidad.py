@@ -303,3 +303,61 @@ def test_el_js_de_nombres_del_navegador_esta_al_dia():
     from scripts.generar_nombres_js import RUTA_JS, contenido_js
     actual = RUTA_JS.read_bytes().decode("utf-8").replace("\r\n", "\n")
     assert actual == contenido_js(), "Ejecuta: python -m scripts.generar_nombres_js"
+
+
+# ================================================================ lo que REALMENTE se envía a Gemini en el chat
+class _ClienteFalso:
+    """Reemplaza al cliente de Gemini: guarda lo que le llega, para comprobar que no lleva datos personales."""
+
+    def __init__(self):
+        self.recibido = []
+        self.models = self
+
+    def generate_content(self, model, contents, config):
+        self.recibido.append(contents)
+
+        class _Respuesta:
+            text = '{"categoria": "ok"}'
+
+        return _Respuesta()
+
+
+def _activar_ia_falsa(monkeypatch):
+    cliente = _ClienteFalso()
+    monkeypatch.setenv("MODERACION_IA", "1")
+    monkeypatch.setenv("GEMINI_API_KEY_MODERACION", "clave-de-prueba")
+    monkeypatch.setattr(moderacion, "_obtener_cliente", lambda: cliente)
+    return cliente
+
+
+DATOS_PERSONALES = ["Pamela", "González", "12.345.678", "pamela@gmail.com", "8765 4321", "Los Aromos 1234"]
+MENSAJE_CON_DATOS = (
+    "Hola, soy Pamela González, mi rut es 12.345.678-5, mi correo pamela@gmail.com y mi fono +56 9 8765 4321. "
+    "Vivo en Los Aromos 1234, el dolor es fuerte y necesito atención"
+)
+
+
+def test_lo_que_recibe_gemini_en_la_moderacion_no_lleva_datos_personales(monkeypatch):
+    cliente = _activar_ia_falsa(monkeypatch)
+    moderacion.clasificar_con_ia(MENSAJE_CON_DATOS, ["mi correo es pamela@gmail.com", "soy Pamela González"])
+    assert len(cliente.recibido) == 1
+    enviado = cliente.recibido[0]
+    for dato in DATOS_PERSONALES:
+        assert dato not in enviado, dato
+    assert "[RUT]" in enviado and "[CORREO]" in enviado and "[TELÉFONO]" in enviado
+
+
+def test_en_el_chat_gemini_no_ve_los_datos_pero_la_otra_persona_si_recibe_el_mensaje_original(
+    paciente, estudiante, monkeypatch
+):
+    from tests.test_chat import _enviar, _vinculo
+
+    cliente = _activar_ia_falsa(monkeypatch)
+    pid = _vinculo(paciente, estudiante)
+    assert _enviar(paciente, pid, MENSAJE_CON_DATOS).status_code == 201
+
+    enviado = " ".join(cliente.recibido)
+    assert cliente.recibido and not any(dato in enviado for dato in DATOS_PERSONALES)
+    # El mensaje se entrega y se guarda tal cual lo escribió la persona: solo la copia para Gemini se modifica.
+    recibido_por_el_estudiante = estudiante.get(f"/api/chat/{pid}/mensajes").json()["mensajes"][0]["contenido"]
+    assert recibido_por_el_estudiante == MENSAJE_CON_DATOS

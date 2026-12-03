@@ -115,3 +115,30 @@ button { cursor: pointer; border: 0; background: none; color: inherit; }
   background: var(--panel-bg, #eef2fa); font-size: 12.5px; line-height: 1.5; color: var(--text-muted, #5b6b82);
 }
 .suspension__boton { min-width: 160px; }
+
+/* Ventana de datos personales y aviso mientras se escribe (búsqueda, publicación y chat) */
+.boton-datos__signo {
+  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--warning); color: #fff; font-size: 14px; font-weight: 800; line-height: 1;
+}
+.dialogo-datos {
+  margin: auto; 
+  width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); padding: 0; border: 0;
+  border-radius: var(--radius-lg); box-shadow: 0 24px 60px -12px rgba(6, 42, 87, .45); color: var(--text);
+}
+.dialogo-datos::backdrop { background: rgba(6, 42, 87, .45); }
+.dialogo-datos__cabecera { display: flex; align-items: center; gap: 10px; padding: 16px 18px; border-bottom: 1px solid var(--border); }
+.dialogo-datos__cabecera h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 800; }
+.dialogo-datos__cuerpo { padding: 6px 18px 16px; overflow-y: auto; max-height: calc(100dvh - 150px); }
+.dialogo-datos__cuerpo h3 { margin: 16px 0 6px; font-size: 14px; font-weight: 800; color: var(--primary); }
+.dialogo-datos__cuerpo p, .dialogo-datos__cuerpo li { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--text); }
+.dialogo-datos__cuerpo ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.dialogo-datos__nota { margin-top: 14px !important; padding: 10px 12px; border-radius: var(--radius-md); background: var(--warning-soft); color: #6b4300 !important; }
+.dialogo-datos__pie { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); }
+
+/* Aviso mientras se escribe: parece que hay datos personales en el texto */
+.aviso-datos {
+  display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; padding: 8px 12px; border-radius: var(--radius-md);
+  background: var(--warning-soft); border: 1px solid #f6d58a; color: #6b4300; font-size: 12.5px; line-height: 1.45;
+}
+.aviso-datos[hidden] { display: none; }

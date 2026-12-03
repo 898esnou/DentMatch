@@ -23,6 +23,7 @@ MARGEN_CANCELACION_HORAS = 1     # el paciente debe cancelar con al menos esta a
 MAX_DIAS_ANTICIPACION = 120  # no se acuerdan atenciones a más de ~4 meses
 
 ESTADOS_ACTIVOS = ("Propuesta", "Aceptada")
+ESTADOS_CON_RESPUESTA = ("Propuesta", "Aceptada", "Realizada")   # en estos el paciente puede responder la nota
 
 
 def en_margen_de_cancelacion(fecha_hora: datetime, ahora: datetime) -> bool:
@@ -50,6 +51,13 @@ def acciones_disponibles(estado: str, fecha_hora: datetime, rol: str, ahora: dat
     return []
 
 
+def admite_respuesta(estado: str, fecha_hora: datetime, nota: Optional[str], ahora: datetime, puede_escribir: bool) -> bool:
+    """El paciente puede responder la nota mientras la conversación siga abierta y la atención siga en pie."""
+    if not (puede_escribir and (nota or "").strip() and estado in ESTADOS_CON_RESPUESTA):
+        return False
+    return estado != "Propuesta" or fecha_hora > ahora
+
+
 def validar_fecha_propuesta(fecha_hora: datetime, ahora: datetime) -> Optional[str]:
     """Mensaje de error si la fecha propuesta no sirve; None si está bien."""
     if fecha_hora <= ahora + timedelta(hours=MARGEN_CANCELACION_HORAS):
@@ -65,6 +73,14 @@ def texto_fecha(fecha_hora: datetime) -> str:
 
 
 # ---------------------------------------------------------------- textos de los avisos
+def aviso_respuesta_nota(paciente: str, fecha_hora: datetime) -> str:
+    return f"{paciente} respondió la nota de la atención del {texto_fecha(fecha_hora)}. Revísala en Mensajes."
+
+
+def aviso_respuesta_borrada(paciente: str, fecha_hora: datetime) -> str:
+    return f"{paciente} borró lo que había respondido en la nota de la atención del {texto_fecha(fecha_hora)}."
+
+
 def aviso_propuesta(estudiante: str, fecha_hora: datetime) -> str:
     return f"{estudiante} te propuso una atención el {texto_fecha(fecha_hora)}. Entra a Mensajes para aceptarla o rechazarla."
 

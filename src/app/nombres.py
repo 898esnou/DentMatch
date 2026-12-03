@@ -113,6 +113,7 @@ NOMBRES = NOMBRES | frozenset(_NOMBRES_EXTRA)
 NOMBRES_SEGUROS = NOMBRES - NOMBRES_AMBIGUOS
 
 _APELLIDOS_EXTRA = """
+curiqueo rohland krauss
 acevedo acosta adasme aguayo ahumada alamos alegria alvarado anabalon angulo aracena araos arcos arenas arevalo
 arrue avaria avello azocar baez bahamonde balladares barrientos barrera barrios basaure bello beltran benavides
 benavente berroeta bertin blest bocaz borquez bruce bunster cabello camano campillay canas carcamo careaga carvallo
@@ -144,3 +145,9 @@ senor senora sr sra srta don dona doctor doctora dr dra la el
 
 # Títulos: lo que va con mayúscula inmediatamente después es un nombre, aunque no esté en las listas.
 TITULOS = frozenset("senor senora sr sra srta don dona doctor doctora dr dra".split())
+
+# Palabras tras las cuales un apellido de la lista cuenta aunque vaya en minúscula ("me atiende perez").
+ANTES_DE_APELLIDO = frozenset(
+    "atiende atendio atendera atender atendiendo apellido apellida senor senora sr sra srta don dona doctor doctora dr dra "
+    "alumno alumna profesor profesora profe tutor tutora".split()
+)

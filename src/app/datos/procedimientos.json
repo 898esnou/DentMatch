@@ -133,7 +133,7 @@
     "id": "protesis",
     "nombre_profesional": "Prótesis removible",
     "area": "rehabilitacion",
-    "nombre_simple": "Dientes postizos removibles",
+    "nombre_simple": "Prótesis removibles",
     "descripcion": "Se reemplazan dientes que faltan con una pieza que se puede sacar y poner.",
     "cuando": ["Faltan uno o varios dientes", "Necesitas masticar mejor", "Buscas una pieza que se pueda sacar y limpiar"],
     "frases": [

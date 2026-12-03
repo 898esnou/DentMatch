@@ -37,6 +37,16 @@ TIPOS_INASISTENCIA = ("cancelacion_tardia", "no_asistio")
 DECISIONES_INASISTENCIA = ("strike", "descartar")
 ORIGENES_REPORTE = ("usuario", "automatico")
 DECISIONES_REPORTE = ("baneo", "suspension", "descartar")
+# Reportes de publicaciones de pacientes (los envían estudiantes). 'agrupado': se cerró junto a otro de la misma publicación.
+MOTIVOS_PUBLICACION = {
+    "ofensivo": "Contenido ofensivo",
+    "broma": "Broma o información falsa",
+    "no_dental": "No es una necesidad dental",
+    "datos_personales": "Expone datos personales",
+    "publicidad": "Publicidad o spam",
+    "otro": "Otro motivo",
+}
+DECISIONES_PUBLICACION = ("descartar", "advertencia", "suspension", "baneo", "agrupado")
 
 
 def sql_in(valores) -> str:

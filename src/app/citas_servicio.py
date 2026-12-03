@@ -7,8 +7,8 @@ from typing import Iterable, Optional
 
 from app import models
 from app.catalogos import ESTADOS_CITA
-from app.citas_reglas import acciones_disponibles, en_margen_de_cancelacion, esta_activa
-from app.schemas_dominio import CitaOut, InasistenciaOut
+from app.citas_reglas import acciones_disponibles, admite_respuesta, en_margen_de_cancelacion, esta_activa
+from app.schemas_dominio import CitaOut, InasistenciaOut, RespuestaNotaOut
 
 
 def cita_vigente(citas: Iterable[models.Cita]) -> Optional[models.Cita]:
@@ -20,8 +20,23 @@ def hay_cita_activa(citas: Iterable[models.Cita], ahora: datetime) -> bool:
     return any(esta_activa(c.estado, c.fecha_hora, ahora) for c in citas if c.estado in ESTADOS_CITA)
 
 
-def cita_out(c: models.Cita, usuario: models.Usuario, ahora: datetime, en_curso: bool) -> CitaOut:
+def estudiante_puede_ver_datos(p: models.Postulacion) -> bool:
+    """Si el paciente bloqueó la conversación o la moderación la detuvo, el estudiante deja de ver sus datos."""
+    return p.bloqueo_chat is None and p.cierre_moderacion is None
+
+
+def cita_out(
+    c: models.Cita, p: models.Postulacion, usuario: models.Usuario, ahora: datetime, en_curso: bool, puede_escribir: bool
+) -> CitaOut:
     rol = usuario.rol
+    r = c.respuesta_nota
+    respuesta = None
+    if r is not None:
+        visible = rol == "paciente" or estudiante_puede_ver_datos(p)
+        respuesta = RespuestaNotaOut(
+            texto=r.texto if visible else None,
+            enviada_en=r.enviada_en, vista_en=r.vista_en, borrada_en=r.borrada_en,
+        )
     i = c.inasistencia
     inasistencia = None
     if i is not None:
@@ -49,4 +64,8 @@ def cita_out(c: models.Cita, usuario: models.Usuario, ahora: datetime, en_curso:
             c.estado == "Aceptada" and c.fecha_hora > ahora and en_margen_de_cancelacion(c.fecha_hora, ahora)
         ),
         inasistencia=inasistencia,
+        respuesta_nota=respuesta,
+        puede_responder_nota=rol == "paciente" and admite_respuesta(c.estado, c.fecha_hora, c.notas, ahora, puede_escribir),
+        # Borrar lo suyo se puede siempre, incluso con la conversación cerrada.
+        puede_borrar_respuesta=rol == "paciente" and r is not None and r.texto is not None,
     )

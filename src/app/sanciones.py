@@ -5,8 +5,9 @@ Reglas:
 - Un mensaje bloqueado por insulto o acoso es una advertencia; las advertencias valen
   DIAS_ADVERTENCIAS días. Al llegar a MAX_ADVERTENCIAS la cuenta queda baneada y se crea un
   reporte automático para el administrador. Los mensajes "fuera de tema" solo avisan.
-- Un strike por inasistencia (decidido por un administrador, ver routers/admin_inasistencias.py) cuenta
-  como una advertencia más, con el mismo plazo y el mismo límite de MAX_ADVERTENCIAS.
+- Un strike por inasistencia (decidido por un administrador, ver routers/admin_inasistencias.py) y una
+  advertencia por una publicación reportada (routers/publicaciones.py) cuentan como una advertencia más,
+  con el mismo plazo y el mismo límite de MAX_ADVERTENCIAS.
 - Al banear, las postulaciones de esa persona se cancelan y a quienes tenían un
   vínculo con ella se les deja un aviso (sin contarles el motivo).
 - Las funciones NO hacen commit: lo hace quien las llama (así todo queda en una transacción).
@@ -87,24 +88,30 @@ def avisar(db: Session, usuario_id: int, texto: str) -> None:
 
 # ---------------------------------------------------------------- advertencias
 def _strikes_vigentes(db: Session, ids: List[int]) -> dict:
+    """Strikes por inasistencia que todavía cuentan: {usuario_id: cantidad} (de quien faltó, paciente o estudiante)."""
+    I = models.Inasistencia
+    return _decisiones_vigentes(db, I, I.responsable_id, "strike", ids)
+
+
+def _decisiones_vigentes(db: Session, modelo, persona, decision: str, ids: List[int]) -> dict:
     """
-    Strikes por inasistencia que todavía cuentan: {usuario_id: cantidad} (de quien faltó, paciente o estudiante).
+    Decisiones de un administrador que todavía cuentan como advertencia: {usuario_id: cantidad}.
     Cuentan los de los últimos DIAS_ADVERTENCIAS días. Cuando un administrador reactiva una cuenta
     sancionada, lo anterior deja de contar (igual que las advertencias del chat): para no necesitar una
     columna nueva, en una cuenta activa solo cuentan los strikes posteriores al último cambio de estado.
     """
-    I, E = models.Inasistencia, models.EstadoCuenta
+    E = models.EstadoCuenta
     desde = ahora() - timedelta(days=DIAS_ADVERTENCIAS)
     filas = (
-        db.query(I.responsable_id, func.count(I.id))
-        .outerjoin(E, E.usuario_id == I.responsable_id)
+        db.query(persona, func.count(modelo.id))
+        .outerjoin(E, E.usuario_id == persona)
         .filter(
-            I.responsable_id.in_(ids),
-            I.decision == "strike",
-            I.fecha_resolucion >= desde,
-            or_(E.usuario_id.is_(None), E.estado != "activo", I.fecha_resolucion >= E.actualizado_en),
+            persona.in_(ids),
+            modelo.decision == decision,
+            modelo.fecha_resolucion >= desde,
+            or_(E.usuario_id.is_(None), E.estado != "activo", modelo.fecha_resolucion >= E.actualizado_en),
         )
-        .group_by(I.responsable_id)
+        .group_by(persona)
         .all()
     )
     return dict(filas)
@@ -113,7 +120,7 @@ def _strikes_vigentes(db: Session, ids: List[int]) -> dict:
 def contar_advertencias_varios(db: Session, usuario_ids) -> dict:
     """
     Advertencias vigentes de varias cuentas en una sola consulta: {usuario_id: cantidad}.
-    Suma los mensajes bloqueados por la moderación y los strikes por inasistencia.
+    Suma los mensajes bloqueados, los strikes por inasistencia y las advertencias por publicaciones.
     """
     ids = list(usuario_ids)
     if not ids:
@@ -130,8 +137,10 @@ def contar_advertencias_varios(db: Session, usuario_ids) -> dict:
         .all()
     )
     total = dict(filas)
-    for usuario_id, strikes in _strikes_vigentes(db, ids).items():
-        total[usuario_id] = total.get(usuario_id, 0) + strikes
+    R = models.ReportePublicacion
+    for parcial in (_strikes_vigentes(db, ids), _decisiones_vigentes(db, R, R.reportado_id, "advertencia", ids)):
+        for usuario_id, cantidad in parcial.items():
+            total[usuario_id] = total.get(usuario_id, 0) + cantidad
     return total
 
 

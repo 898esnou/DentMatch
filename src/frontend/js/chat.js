@@ -14,7 +14,8 @@
  * - Si la conversación está cerrada (cancelada o terminada) es solo lectura y
  *   se avisa cuándo se borra el historial (30 días después del cierre).
  *
- * Requiere session.js, api.js, utils.js y formulario-modal.js (abrirFormulario).
+ * Requiere session.js, api.js, utils.js, formulario-modal.js (abrirFormulario), nombres-comunes.js y
+ * datos-personales.js (aviso antes de enviar datos personales).
  * ---------------------------------------------------------------------
  */
 (function () {
@@ -70,13 +71,14 @@
         <div class="chat__acuerdo" id="chat-acuerdo" hidden></div>
         <div class="chat__mensajes" id="chat-mensajes" aria-live="polite"></div>
         <p class="chat__alerta" id="chat-alerta" role="alert" hidden></p>
+        <p class="aviso-datos chat__aviso-datos" id="chat-aviso-datos" role="status" hidden></p>
         <form class="chat__form" id="chat-form" autocomplete="off" hidden>
           <input id="chat-texto" type="text" maxlength="1000" placeholder="Escribe un mensaje…" aria-label="Mensaje" />
           <button type="submit" class="btn btn--primary btn--pill" id="chat-enviar">Enviar</button>
         </form>
         <p class="chat__nota" id="chat-nota" hidden>
           <span class="material-symbols-rounded">shield</span>
-          Los mensajes se revisan automáticamente para mantener un trato respetuoso. Si algo te incomoda, usa «Reportar».
+          Los mensajes se revisan automáticamente. No escribas datos personales. Si algo te incomoda, usa «Reportar».
         </p>
       </section>
     </div>`;
@@ -89,6 +91,9 @@
   const elTexto = document.getElementById("chat-texto");
   const elAlerta = document.getElementById("chat-alerta");
   const elNota = document.getElementById("chat-nota");
+  const elAvisoDatos = document.getElementById("chat-aviso-datos");
+  let confirmando = false;    // hay una ventana de «tu mensaje tiene datos personales» abierta
+  vincularAvisoDeDatos("chat-texto", "chat-aviso-datos", "chat");
 
   /* ---------- pintado ---------- */
   function pintarLista() {
@@ -245,6 +250,46 @@
     return botones.join("");
   }
 
+  /* ----- la nota de la atención y la respuesta del paciente (la IA no lee nada de esto) ----- */
+  function cuando(iso) {
+    return `${new Date(iso).toLocaleDateString("es-CL", { day: "2-digit", month: "short" })}, ${hora(iso)}`;
+  }
+
+  // Lo que ya se respondió (o se borró). Los botones van en la misma fila que los demás de la tarjeta.
+  function bloqueRespuesta(c) {
+    const r = c.respuesta_nota;
+    const paciente = ROL === "paciente";
+    if (!r) {
+      return !paciente && c.descripcion && (c.estado === "Propuesta" || c.estado === "Aceptada")
+        ? `<p class="acuerdo__mensaje">El paciente aún no responde la nota.</p>` : "";
+    }
+    let contenido;
+    if (r.texto) {
+      const vista = !paciente ? "" : r.vista_en ? ` · el estudiante la vio el ${cuando(r.vista_en)}` : " · el estudiante aún no la ve";
+      contenido = `<strong class="acuerdo__resp-titulo"><span class="material-symbols-rounded">lock</span>${paciente ? "Tu respuesta" : "Respuesta del paciente"}</strong>
+        <p class="acuerdo__resp-texto">${esc(r.texto)}</p><small>${esc(`Enviada el ${cuando(r.enviada_en)}${vista}`)}</small>`;
+    } else if (r.borrada_en) {
+      contenido = `<small>${paciente ? "Borraste tu respuesta" : "El paciente borró su respuesta"} el ${esc(cuando(r.borrada_en))}.</small>`;
+    } else {
+      contenido = "<small>La respuesta del paciente ya no está disponible.</small>";
+    }
+    return `<div class="acuerdo__resp">${contenido}</div>`;
+  }
+
+  function botonesDeDatos(c) {
+    const hayTexto = c.respuesta_nota && c.respuesta_nota.texto;
+    return (c.puede_responder_nota
+      ? `<button type="button" class="btn btn--outline btn--sm" data-cita="datos" title="Solo la ve el estudiante de esta conversación."><span class="material-symbols-rounded">lock</span> ${hayTexto ? "Cambiar respuesta" : "Responder la nota"}</button>` : "")
+      + (c.puede_borrar_respuesta
+        ? `<button type="button" class="btn btn--ghost btn--sm" data-cita="borrar-datos"><span class="material-symbols-rounded">delete</span> Borrar mis datos</button>` : "");
+  }
+
+  function pieDeReporte() {
+    return hilo.puede_reportar_atencion
+      ? `<button type="button" class="acuerdo__reportar" data-cita="reportar" title="Reportar mal uso de la atención o su nota"><span class="material-symbols-rounded">flag</span> Reportar mal uso</button>`
+      : "";
+  }
+
   function pintarAcuerdo() {
     const c = hilo.cita;
     if (!c) {
@@ -263,18 +308,19 @@
     elAcuerdo.hidden = false;
     elAcuerdo.innerHTML = `
       <div class="acuerdo acuerdo--${e.clase}">
-        <div class="acuerdo__cab"><span class="material-symbols-rounded">${e.icono}</span><strong>${esc(titulo)}</strong></div>
+        <div class="acuerdo__cab"><span class="material-symbols-rounded">${e.icono}</span><strong>${esc(titulo)}</strong>${pieDeReporte()}</div>
         <p class="acuerdo__fecha">${esc(textoCita(c))}</p>
         ${c.lugar ? `<p class="acuerdo__lugar"><span class="material-symbols-rounded">place</span>${esc(c.lugar)}</p>` : ""}
         ${c.descripcion ? `<p class="acuerdo__nota">${esc(c.descripcion)}</p>` : ""}
         ${mensaje ? `<p class="acuerdo__mensaje">${esc(mensaje)}</p>` : ""}
-        <div class="acuerdo__acciones">${botonesDeCita(c)}</div>
+        ${bloqueRespuesta(c)}
+        <div class="acuerdo__acciones">${botonesDeCita(c)}${botonesDeDatos(c)}</div>
       </div>`;
   }
 
   // Llama al servidor, avisa si algo falla y deja el hilo al día.
-  async function accionCita(ruta, cuerpo, exito) {
-    const r = await apiJson(ruta, "POST", cuerpo);
+  async function accionCita(ruta, cuerpo, exito, metodo = "POST") {
+    const r = await apiJson(ruta, metodo, cuerpo);
     if (!r.ok) {
       mostrarAviso(textoDeError(r), true);
       await actualizarTodo();               // quizá cambió mientras tanto (se venció, ya la respondieron...)
@@ -304,6 +350,14 @@
     return `${dos(horas)}:${dos(minutos)}`;
   }
 
+  // Mientras se escribe: solo números (4 como máximo) y, si se quiere, un separador entre la hora y los minutos.
+  function limitarHora(texto) {
+    const t = String(texto).replace(/[^\d:.]/g, "");
+    const partes = /^(\d{1,2})[:.](.*)$/.exec(t);
+    if (partes) return `${partes[1]}:${partes[2].replace(/\D/g, "").slice(0, 2)}`;
+    return t.replace(/\D/g, "").slice(0, 4);
+  }
+
   function proponerAtencion() {
     if (activa == null) return;
     const id = activa;
@@ -313,9 +367,10 @@
       textoBoton: "Enviar propuesta",
       campos: [
         { nombre: "fecha", etiqueta: "Día", tipo: "date", requerido: true, min: fechaDeHoy() },
-        { nombre: "hora", etiqueta: "Hora", tipo: "text", requerido: true, maxlength: 5, placeholder: "Ej: 15:30", ayuda: "Escríbela en formato de 24 horas (por ejemplo 09:00 o 15:30)." },
+        { nombre: "hora", etiqueta: "Hora", tipo: "text", requerido: true, maxlength: 5, inputmode: "numeric", filtrar: limitarHora, placeholder: "Ej: 15:30", ayuda: "De 1 a 4 números, en formato de 24 horas: 9, 930 o 15:30." },
         { nombre: "lugar", etiqueta: "Lugar", tipo: "text", requerido: true, maxlength: 150, placeholder: "Ej: Clínica Duoc UC, piso 2" },
-        { nombre: "descripcion", etiqueta: "Nota (opcional)", tipo: "textarea", maxlength: 300, placeholder: "Ej: Primera sesión, trae tu cédula" },
+        { nombre: "descripcion", etiqueta: "Nota o datos que necesitas (opcional)", tipo: "textarea", maxlength: 300, placeholder: "Ej: Favor respóndeme esta nota con tu RUT y un teléfono",
+          ayuda: "El paciente puede responderla en privado y la IA no la lee. Pide solo lo necesario y no escribas aquí datos de ninguna persona." },
       ],
       onEnviar: (v) => {
         const hora = normalizarHora(v.hora);
@@ -323,6 +378,24 @@
         const fechaHora = `${v.fecha}T${hora}`;
         if (new Date(fechaHora) <= new Date()) return { ok: false, error: "Esa fecha y hora ya pasaron. Elige una futura." };
         return accionCita("/api/citas", { postulacion_id: id, fecha_hora: fechaHora, lugar: v.lugar, descripcion: v.descripcion }, "Propuesta enviada.");
+      },
+    });
+  }
+
+  function responderNota(c) {
+    const base = `/api/citas/${c.id}`;
+    const actual = c.respuesta_nota && c.respuesta_nota.texto;
+    abrirFormulario({
+      titulo: "Responder la nota",
+      descripcion: `Nota del estudiante: «${c.descripcion}». Tu respuesta solo la verá ese estudiante y la IA no la lee. Escribe únicamente lo que quieras compartir; nunca claves ni datos de tarjetas o cuentas. Puedes borrarla cuando quieras.`,
+      textoBoton: "Enviar respuesta",
+      campos: [
+        { nombre: "texto", etiqueta: "Tu respuesta", tipo: "textarea", requerido: true, maxlength: 500, valor: actual || "" },
+        { nombre: "consentimiento", etiqueta: "Autorizo que el estudiante vea estos datos para mi atención.", tipo: "checkbox" },
+      ],
+      onEnviar: (v) => {
+        if (!v.consentimiento) return { ok: false, error: "Marca la autorización para enviar tu respuesta." };
+        return accionCita(`${base}/datos`, { texto: v.texto, consentimiento: true }, "Respuesta enviada.");
       },
     });
   }
@@ -336,6 +409,31 @@
     if (accion === "proponer") return proponerAtencion();
     if (!c) return;
     const base = `/api/citas/${c.id}`;
+    if (accion === "datos") return responderNota(c);
+    if (accion === "borrar-datos") {
+      return abrirFormulario({
+        titulo: "Borrar mis datos",
+        descripcion: "Se elimina lo que respondiste en esta nota. Se le avisará al estudiante. Lo que ya haya leído o anotado fuera de DentMatch no se puede borrar desde aquí.",
+        textoBoton: "Borrar",
+        campos: [],
+        onEnviar: () => accionCita(`${base}/datos`, undefined, "Respuesta borrada.", "DELETE"),
+      });
+    }
+    if (accion === "reportar") {
+      return abrirFormulario({
+        titulo: "Reportar mal uso de la atención",
+        descripcion: "Úsalo si te piden datos que no corresponden (claves, datos bancarios), si escriben algo indebido o si usan tus datos para otra cosa. Un administrador verá tu motivo y una copia de lo que escribió la otra persona, con los datos personales ocultos.",
+        textoBoton: "Enviar reporte",
+        campos: [{ nombre: "motivo", etiqueta: "¿Qué ocurrió?", tipo: "textarea", requerido: true, maxlength: 300, placeholder: "Describe brevemente el problema…" }],
+        onEnviar: async (v) => {
+          const r = await apiJson(`${base}/reportar`, "POST", { motivo: v.motivo });
+          if (!r.ok) return { ok: false, error: textoDeError(r) };
+          mostrarAviso(r.data.mensaje);
+          await actualizarTodo();
+          return { ok: true };
+        },
+      });
+    }
     if (accion === "aceptar") {
       return confirmarCita("Aceptar la atención", `${textoCita(c)}${c.lugar ? ` en ${c.lugar}` : ""}. Al aceptar te comprometes a asistir; si no puedes, cancela con al menos 1 hora de anticipación para que el estudiante pueda atender a otra persona.`,
         "Aceptar", `${base}/responder`, "Atención acordada.", { accion: "aceptar" });
@@ -387,6 +485,7 @@
       elMensajes.innerHTML = `<p class="chat__vacio chat__vacio--centro"><span class="material-symbols-rounded">${errorHilo ? "sync_problem" : "forum"}</span><br>${texto}</p>`;
       elForm.hidden = true;
       elNota.hidden = true;
+      elAvisoDatos.hidden = true;
       return;
     }
     const c = hilo.conversacion;
@@ -446,9 +545,17 @@
       <p class="chat__sistema">
         <span class="material-symbols-rounded">shield</span>${esc(hilo.aviso_moderacion)}
       </p>` : "";
-    elMensajes.innerHTML = vacio + mensajes + bloqueInapropiados() + moderacion + cerrada;
+    const inicio = `
+      <p class="chat__sistema chat__sistema--privacidad">
+        <span class="material-symbols-rounded">privacy_tip</span>
+        <span><strong>Cuida tus datos:</strong> ${ROL === "estudiante"
+          ? "no escribas en el chat nombres completos, RUT, teléfono, dirección ni datos que identifiquen a alguien. Si necesitas datos del paciente, pídelos en la nota de la atención acordada."
+          : "no ingreses datos como tu nombre completo, RUT, teléfono o direcciones. Si el estudiante los considera necesarios, te los pedirá más adelante al confirmar la atención."}</span>
+      </p>`;
+    elMensajes.innerHTML = inicio + vacio + mensajes + bloqueInapropiados() + moderacion + cerrada;
     elForm.hidden = !c.puede_escribir;
     elNota.hidden = !c.puede_escribir;
+    if (!c.puede_escribir) elAvisoDatos.hidden = true;
     if (estabaAbajo) elMensajes.scrollTop = elMensajes.scrollHeight;
   }
 
@@ -634,6 +741,8 @@
       enviando = [];
       verInapropiados = false;
       mostrarAlerta("");
+      elTexto.value = "";                       // lo escrito para una persona no pasa a otra conversación
+      elAvisoDatos.hidden = true;
     }
     errorHilo = "";
     sinNoLeidosEnLaAbierta();
@@ -654,8 +763,14 @@
   async function enviar(evento) {
     evento.preventDefault();
     const contenido = elTexto.value.trim();
-    if (!contenido || activa == null) return;
+    if (!contenido || activa == null || confirmando) return;
     const id = activa;
+    confirmando = true;
+    const seguro = await confirmarDatosPersonales(contenido, "chat");
+    confirmando = false;
+    if (id !== activa) return;
+    if (!seguro) return elTexto.focus();
+    elAvisoDatos.hidden = true;
     const ultimo = hilo && hilo.mensajes.length ? hilo.mensajes[hilo.mensajes.length - 1].id : 0;
     const pendiente = { clave: siguienteClave++, contenido, desdeId: ultimo };
     enviando.push(pendiente);

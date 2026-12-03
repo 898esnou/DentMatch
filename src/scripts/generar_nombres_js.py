@@ -25,7 +25,7 @@ def contenido_js() -> str:
     """Texto completo del archivo JS (con saltos de línea \n)."""
     return (
         "/* GENERADO por scripts/generar_nombres_js.py desde app/nombres.py. No editar a mano: edita nombres.py\n"
-        "   y vuelve a generarlo. Sirve para el aviso de datos personales mientras se escribe (portal-paciente.js). */\n"
+        "   y vuelve a generarlo. Sirve para el aviso de datos personales mientras se escribe (datos-personales.js). */\n"
         "const NOMBRES_PRIVACIDAD = {\n"
         f"  seguros: {_conjunto(nombres.NOMBRES_SEGUROS)},\n"
         f"  ambiguos: {_conjunto(nombres.NOMBRES_AMBIGUOS)},\n"
@@ -33,6 +33,7 @@ def contenido_js() -> str:
         f"  contexto: {_conjunto(nombres.CONTEXTO_NOMBRE)},\n"
         f"  titulos: {_conjunto(nombres.TITULOS)},\n"
         f"  noNombre: {_conjunto(_NO_NOMBRE)},\n"
+        f"  antesDeApellido: {_conjunto(nombres.ANTES_DE_APELLIDO)},\n"
         "};\n"
     )
 

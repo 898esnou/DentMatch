@@ -14,13 +14,14 @@ from app import models
 from app.auth import require_rol
 from app.catalogos import AREAS
 from app.database import get_db
+from app.routers.publicaciones import reportadas_por
 from app.schemas_dominio import CasoOut
 from app.utils import ESCAPE_LIKE, nombre_corto, patron_contiene
 
 router = APIRouter(prefix="/api/casos", tags=["casos"])
 
 
-def _caso_out(s: models.Solicitud, mi_postulacion: Optional[models.Postulacion]) -> CasoOut:
+def _caso_out(s: models.Solicitud, mi_postulacion: Optional[models.Postulacion], reportado: bool = False) -> CasoOut:
     return CasoOut(
         id=s.id,
         codigo=s.codigo,
@@ -33,6 +34,7 @@ def _caso_out(s: models.Solicitud, mi_postulacion: Optional[models.Postulacion])
         disponibilidad=s.disponibilidad,
         paciente=nombre_corto(s.paciente.nombre_completo),
         estado=s.estado_api,
+        ya_reportado=reportado,
         fecha_creacion=s.fecha_creacion,
         mi_postulacion_id=mi_postulacion.id if mi_postulacion else None,
         mi_postulacion_estado=mi_postulacion.estado if mi_postulacion else None,
@@ -100,7 +102,8 @@ def listar_casos(
         .all()
     )
     mias = _mis_postulaciones(db, usuario, [s.id for s in filas])
-    return [_caso_out(s, mias.get(s.id)) for s in filas]
+    reportadas = reportadas_por(db, usuario.id, [s.id for s in filas])
+    return [_caso_out(s, mias.get(s.id), s.id in reportadas) for s in filas]
 
 
 @router.get("/{caso_id}", response_model=CasoOut)
@@ -114,4 +117,4 @@ def ver_caso(
     # Solo se ve si sigue abierta o si el estudiante ya tiene que ver con ella.
     if s is None or (not s.abierta and mia is None):
         raise HTTPException(status_code=404, detail="Caso no encontrado")
-    return _caso_out(s, mia)
+    return _caso_out(s, mia, bool(reportadas_por(db, usuario.id, [s.id])))

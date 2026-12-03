@@ -219,6 +219,10 @@ def listar_cuentas(
         .group_by(models.Reporte.reportado_id)
         .all()
     ) if ids else {}
+    P = models.ReportePublicacion   # los de publicaciones también cuentan como reportes recibidos
+    if ids:
+        for uid, n in db.query(P.reportado_id, func.count(P.id)).filter(P.reportado_id.in_(ids)).group_by(P.reportado_id):
+            reportes[uid] = reportes.get(uid, 0) + n
 
     salida = []
     for u in usuarios:
@@ -266,6 +270,7 @@ def resumen(_: models.Usuario = Depends(solo_admin), db: Session = Depends(get_d
     pendientes = db.query(R).filter(R.estado == "Pendiente")
     desde = ahora() - timedelta(days=30)
     return ResumenAdminOut(
+        publicaciones_pendientes=db.query(models.ReportePublicacion).filter(models.ReportePublicacion.estado == "Pendiente").count(),
         inasistencias_pendientes=db.query(models.Inasistencia).filter(models.Inasistencia.estado == "Pendiente").count(),
         reportes_pendientes=pendientes.count(),
         reportes_automaticos_pendientes=pendientes.filter(R.origen == "automatico").count(),

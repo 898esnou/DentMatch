@@ -32,7 +32,7 @@ from fastapi.staticfiles import StaticFiles
 from app.database import Base, engine
 from app.routers import (
     admin, admin_inasistencias, admin_moderacion, auth, avisos, busqueda, casos, catalogos, chat, citas, estudiantes,
-    paginas, perfil, postulaciones, ramos, requerimientos, resumen, solicitudes, verificacion,
+    paginas, perfil, postulaciones, publicaciones, ramos, requerimientos, resumen, solicitudes, verificacion,
 )
 
 
@@ -65,6 +65,7 @@ app.include_router(auth.router)
 app.include_router(perfil.router)
 for modulo in (
     catalogos, ramos, requerimientos, solicitudes, casos, estudiantes,
-    postulaciones, chat, citas, resumen, admin, admin_moderacion, admin_inasistencias, verificacion, busqueda, avisos,
+    postulaciones, chat, citas, resumen, admin, admin_moderacion, admin_inasistencias, publicaciones, verificacion,
+    busqueda, avisos,
 ):
     app.include_router(modulo.router)

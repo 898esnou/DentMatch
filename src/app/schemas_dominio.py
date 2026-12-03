@@ -8,7 +8,7 @@ from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field, ConfigDict
 
-from app.catalogos import AREAS, DIAS_SEMANA, ESTADOS_VERIFICACION
+from app.catalogos import AREAS, DIAS_SEMANA, ESTADOS_VERIFICACION, MOTIVOS_PUBLICACION
 
 Area = Literal[tuple(AREAS)]
 DiaSemana = Literal[tuple(DIAS_SEMANA)]
@@ -135,6 +135,7 @@ class CasoOut(BaseModel):
     mi_postulacion_estado: Optional[str] = None
     # Pendiente y la inició el paciente: el estudiante decide (aceptar o rechazar).
     mi_postulacion_puede_responder: bool = False
+    ya_reportado: bool = False                  # reporté esta publicación y espera revisión
 
 
 # ---------- ESTUDIANTES (lo que ve el paciente) ----------
@@ -314,6 +315,14 @@ class InasistenciaOut(BaseModel):
     explicacion: Optional[str] = None           # solo la ve quien la escribió; la lee el administrador
 
 
+class RespuestaNotaOut(BaseModel):
+    """Lo que el paciente respondió a la nota de la atención. La IA no lee estos datos."""
+    texto: Optional[str] = None                 # None si la borró (o si ya no corresponde mostrarla)
+    enviada_en: Optional[datetime] = None
+    vista_en: Optional[datetime] = None         # cuándo la vio el estudiante
+    borrada_en: Optional[datetime] = None
+
+
 class CitaOut(BaseModel):
     id: int
     estado: str
@@ -324,6 +333,18 @@ class CitaOut(BaseModel):
     acciones: List[str] = []
     cancelacion_tardia: bool = False            # si el paciente cancela ahora, cuenta como inasistencia
     inasistencia: Optional[InasistenciaOut] = None
+    respuesta_nota: Optional[RespuestaNotaOut] = None
+    puede_responder_nota: bool = False          # soy el paciente y puedo enviar o cambiar mi respuesta
+    puede_borrar_respuesta: bool = False        # soy el paciente y hay algo mío que borrar
+
+
+class DatosNotaIn(BaseModel):
+    texto: str = Field(..., min_length=3, max_length=500)
+    consentimiento: Literal[True]               # autoriza que el estudiante de esta conversación vea los datos
+
+
+class ReporteAtencionIn(BaseModel):
+    motivo: str = Field(..., min_length=5, max_length=300)
 
 
 class CitaIn(BaseModel):
@@ -353,6 +374,7 @@ class HiloOut(BaseModel):
     # Lo que escribió la otra persona y se bloqueó; solo cuando su cuenta fue sancionada (chat detenido).
     mensajes_inapropiados: List[MensajeInapropiadoOut] = []
     puede_reportar: bool = False                 # ya hay suficientes mensajes y no reporté aún
+    puede_reportar_atencion: bool = False        # hay una atención y no tengo un reporte pendiente aquí
     aviso_moderacion: Optional[str] = None       # recordatorio de "Reportar" tras un mensaje bloqueado
 
 
@@ -363,6 +385,53 @@ class ReporteIn(BaseModel):
 class ReporteCreadoOut(BaseModel):
     id: int
     mensaje: str
+
+
+# ---------- PUBLICACIONES ----------
+class ReportePublicacionIn(BaseModel):
+    motivo: Literal[tuple(MOTIVOS_PUBLICACION)]
+    detalle: Optional[str] = Field(None, max_length=300)
+
+
+class DecisionPublicacionIn(BaseModel):
+    decision: Literal["descartar", "advertencia", "suspension", "baneo"]
+    dias: Optional[int] = Field(None, ge=1, le=90)        # solo para "suspension"
+    mensaje: Optional[str] = Field(None, max_length=300)  # lo verá el paciente
+    nota: Optional[str] = Field(None, max_length=500)     # nota interna, solo la ven los admin
+    retirar: bool = True                                  # con "advertencia": retirar además la publicación
+
+
+class PublicacionAdminOut(BaseModel):
+    """Algo publicado por una cuenta: solicitud de un paciente o requerimiento de un estudiante."""
+    tipo: str                                   # 'paciente' | 'estudiante'
+    id: int
+    codigo: str
+    usuario_id: int
+    autor: str
+    titulo: str
+    texto: str
+    area_nombre: str
+    estado: str
+    fecha: Optional[datetime] = None
+
+
+class ReportePublicacionAdminOut(BaseModel):
+    id: int
+    estado: str
+    decision: Optional[str] = None
+    motivo: str
+    detalle: Optional[str] = None
+    fecha_creacion: datetime
+    fecha_resolucion: Optional[datetime] = None
+    codigo: Optional[str] = None                 # None si el paciente ya eliminó la publicación
+    publicacion: str                             # el texto tal como se reportó
+    publicacion_actual: Optional[str] = None     # solo si lo cambió después
+    estado_publicacion: Optional[str] = None
+    reportado: "PersonaAdminOut"
+    reportante: Optional[str] = None
+    reportes_de_esta_publicacion: int = 1
+    dias: Optional[int] = None
+    nota_admin: Optional[str] = None
 
 
 # ---------- AVISOS ----------
@@ -475,6 +544,7 @@ class InasistenciaAdminOut(BaseModel):
 
 
 class ResumenAdminOut(BaseModel):
+    publicaciones_pendientes: int = 0
     inasistencias_pendientes: int = 0
     reportes_pendientes: int
     reportes_automaticos_pendientes: int
@@ -482,3 +552,6 @@ class ResumenAdminOut(BaseModel):
     cuentas_baneadas: int
     cuentas_suspendidas: int
     verificaciones_pendientes: int
+
+
+ReportePublicacionAdminOut.model_rebuild()

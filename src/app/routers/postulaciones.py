@@ -22,6 +22,7 @@ from app.auth import exigir_estudiante_verificado, require_estudiante_verificado
 from app.catalogos import ESTADOS_POSTULACION
 from app.database import get_db
 from app.sanciones import cuenta_activa
+from app.routers.chat import borrar_respuestas_nota
 from app.routers.requerimientos import marcar_completado_si_corresponde
 from app.schemas_dominio import (
     ParticipanteOut, PostulacionIn, PostulacionOut, RequerimientoResumen, RespuestaIn,
@@ -242,6 +243,7 @@ def cancelar_postulacion(
     db.query(models.Cita).filter(
         models.Cita.postulacion_id == p.id, models.Cita.estado.in_(("Propuesta", "Aceptada"))
     ).update({"estado": "Cancelada" if usuario.rol == "estudiante" else "Cancelada paciente"}, synchronize_session=False)
+    borrar_respuestas_nota(db, [p.id])
     db.commit()
     return postulacion_out(_visible(db, p.id, usuario), usuario)
 

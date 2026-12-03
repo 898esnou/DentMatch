@@ -12,16 +12,18 @@ tabla que ya existe; un cambio de columnas necesita un script en migraciones/):
 - chat y moderación:      mensajes, advertencias, reportes, estado_cuenta, avisos_usuario,
                           cierres_moderacion, conversaciones_archivadas, bloqueos_chat
 - búsqueda semántica:     retroalimentacion_busqueda
+- datos del paciente:     respuestas_nota (lo que responde a la nota de la atención; la IA no la lee)
+- publicaciones:          reportes_publicacion (estudiantes que reportan solicitudes de pacientes)
 """
 from sqlalchemy import (
-    Boolean, CheckConstraint, Column, Date, ForeignKey, Integer, String, Text,
-    TIMESTAMP, UniqueConstraint,
+    DDL, Boolean, CheckConstraint, Column, Date, ForeignKey, Integer, String, Text,
+    TIMESTAMP, UniqueConstraint, event,
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from app.catalogos import (
-    CATEGORIAS_MODERACION, DECISIONES_INASISTENCIA, DECISIONES_REPORTE, ESTADOS_CERTIFICADO,
+    CATEGORIAS_MODERACION, DECISIONES_INASISTENCIA, DECISIONES_PUBLICACION, DECISIONES_REPORTE, ESTADOS_CERTIFICADO,
     ESTADOS_CITA_EN_BASE, ESTADOS_CUENTA, ESTADOS_POSTULACION, ESTADOS_REPORTE, ESTADOS_REQUERIMIENTO,
     ESTADOS_VERIFICACION, ORIGENES_REPORTE, TIPOS_INASISTENCIA, sql_in,
 )
@@ -361,6 +363,66 @@ class Cita(Base):
     postulacion = relationship("Postulacion", back_populates="citas")
     inasistencia = relationship(
         "Inasistencia", uselist=False, cascade="all, delete-orphan", passive_deletes=True, back_populates="cita"
+    )
+    respuesta_nota = relationship("RespuestaNota", uselist=False, cascade="all, delete-orphan", passive_deletes=True)
+
+
+class RespuestaNota(Base):
+    """
+    Lo que el paciente responde a la nota de una atención (por ejemplo, el RUT o teléfono que el estudiante pidió).
+    Solo la ven ese paciente y ese estudiante: no la lee la IA ni la moderación y no se copia en los reportes sin
+    ocultar los datos. Se borra si la atención se rechaza, retira o cancela, cuando el paciente quiere, y junto con
+    el historial del chat.
+    """
+    __tablename__ = "respuestas_nota"
+
+    id = Column(Integer, primary_key=True, index=True)
+    cita_id = Column(Integer, ForeignKey("citas.id", ondelete="CASCADE"), nullable=False, unique=True)
+    texto = Column(Text)                      # None = el paciente borró lo que había enviado
+    enviada_en = Column(TIMESTAMP)
+    vista_en = Column(TIMESTAMP)              # cuándo la vio el estudiante
+    borrada_en = Column(TIMESTAMP)
+
+
+class ReportePublicacion(Base):
+    """
+    Reporte de un estudiante sobre una solicitud publicada por un paciente. Guarda una copia del texto reportado
+    (el paciente puede editarlo o borrarlo). Una 'advertencia' cuenta como las del chat (ver sanciones.py).
+    """
+    __tablename__ = "reportes_publicacion"
+
+    id = Column(Integer, primary_key=True, index=True)
+    solicitud_id = Column(Integer, ForeignKey("solicitudes.id", ondelete="SET NULL"), index=True)
+    reportante_id = Column(Integer, ForeignKey("usuarios.id", ondelete="SET NULL"))
+    reportado_id = Column(Integer, ForeignKey("usuarios.id", ondelete="CASCADE"), nullable=False, index=True)
+    motivo = Column(String(20), nullable=False)       # clave de MOTIVOS_PUBLICACION
+    detalle = Column(Text)
+    copia = Column(Text, nullable=False)
+    estado = Column(String(15), nullable=False, default="Pendiente", index=True)
+    decision = Column(String(15))
+    nota_admin = Column(Text)
+    suspension_dias = Column(Integer)
+    resuelto_por = Column(Integer, ForeignKey("usuarios.id", ondelete="SET NULL"))
+    fecha_creacion = Column(TIMESTAMP, nullable=False)
+    fecha_resolucion = Column(TIMESTAMP)
+
+    __table_args__ = (
+        CheckConstraint(f"estado IN ({sql_in(ESTADOS_REPORTE)})", name="chk_estado_reporte_publicacion"),
+        CheckConstraint(
+            f"decision IS NULL OR decision IN ({sql_in(DECISIONES_PUBLICACION)})", name="chk_decision_reporte_publicacion"
+        ),
+    )
+
+    reportado = relationship("Usuario", foreign_keys=[reportado_id])
+    reportante = relationship("Usuario", foreign_keys=[reportante_id])
+
+
+# En Supabase, una tabla del esquema público sin RLS se puede leer con la clave pública de la API. Esta guarda datos
+# personales: se activa RLS al crearla (sin políticas, solo entra el backend, que se conecta directo a Postgres).
+for _tabla in (RespuestaNota.__table__, ReportePublicacion.__table__):
+    event.listen(
+        _tabla, "after_create",
+        DDL(f"ALTER TABLE {_tabla.name} ENABLE ROW LEVEL SECURITY").execute_if(dialect="postgresql"),
     )
 
 

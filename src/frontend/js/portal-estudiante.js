@@ -138,6 +138,39 @@ function botonesCaso(c) {
     <button class="btn btn--danger-soft" data-accion="cancelar-postulacion" data-id="${c.mi_postulacion_id}">Cancelar postulación</button>`;
 }
 
+// Publicar no tiene filtros de contenido: el estudiante verificado puede reportar y un administrador decide.
+function reporteDeCaso(c) {
+  if (c.ya_reportado) return `<span class="case-row__reportada"><span class="material-symbols-rounded">flag</span>Reportada · en revisión</span>`;
+  return `<button type="button" class="case-row__reportar" data-accion="reportar-publicacion" data-id="${c.id}">
+    <span class="material-symbols-rounded">flag</span>Reportar publicación</button>`;
+}
+
+const MOTIVOS_PUBLICACION = [   // deben coincidir con MOTIVOS_PUBLICACION de app/catalogos.py
+  ["ofensivo", "Contenido ofensivo"], ["broma", "Broma o información falsa"], ["no_dental", "No es una necesidad dental"],
+  ["datos_personales", "Expone datos personales"], ["publicidad", "Publicidad o spam"], ["otro", "Otro motivo"],
+];
+
+function reportarPublicacion(id) {
+  const caso = casos.find((c) => c.id === id);
+  abrirFormulario({
+    titulo: "Reportar publicación",
+    descripcion: `Un administrador revisará ${caso ? caso.codigo : "la publicación"} y decidirá. El paciente no sabrá quién la reportó.`,
+    textoBoton: "Enviar reporte",
+    campos: [
+      { nombre: "motivo", etiqueta: "Motivo", tipo: "select", requerido: true,
+        opciones: MOTIVOS_PUBLICACION.map(([valor, texto]) => ({ valor, texto })) },
+      { nombre: "detalle", etiqueta: "Detalle (opcional)", tipo: "textarea", maxlength: 300, placeholder: "¿Qué viste?" },
+    ],
+    onEnviar: async (v) => {
+      const r = await apiJson(`/api/casos/${id}/reportar`, "POST", { motivo: v.motivo, detalle: v.detalle });
+      if (!r.ok) return { ok: false, error: textoDeError(r) };
+      mostrarAviso(r.data.mensaje);
+      await cargarCasos();
+      return { ok: true };
+    },
+  });
+}
+
 function filaCaso(c) {
   return `
     <article class="card case-row${c.urgente ? " case-row--top" : ""}" data-id="${c.id}">
@@ -153,7 +186,7 @@ function filaCaso(c) {
           <span class="area"><span class="material-symbols-rounded">bookmark</span>${esc(c.area_nombre)}</span>
         </div>
       </div>
-      <div class="case-row__side">${botonesCaso(c)}</div>
+      <div class="case-row__side">${botonesCaso(c)}${reporteDeCaso(c)}</div>
     </article>`;
 }
 
@@ -407,7 +440,7 @@ async function accion(ruta, metodo, cuerpo, mensaje, recarga = recargarFlujo) {
 // Acciones que exigen perfil verificado (el backend también lo exige: esto solo lo explica).
 const ACCIONES_PROTEGIDAS = [
   "nuevo-requerimiento", "editar-requerimiento", "avance", "postular",
-  "responder", "completar",
+  "responder", "completar", "reportar-publicacion",
 ];
 
 document.addEventListener("click", (evento) => {
@@ -436,6 +469,7 @@ document.addEventListener("click", (evento) => {
       if (confirm("¿Quitar este ramo?")) accion(`/api/ramos/${id}`, "DELETE", undefined, "Ramo eliminado.", () => Promise.all([cargarRamos(), cargarResumen()]));
       return;
     case "postular": return postular(id);
+    case "reportar-publicacion": return reportarPublicacion(id);
     case "responder": return responder(id, el.dataset.respuesta);
     case "cancelar-postulacion":
       if (confirm("¿Cancelar esta postulación?")) accion(`/api/postulaciones/${id}/cancelar`, "POST", undefined, "Postulación cancelada.");

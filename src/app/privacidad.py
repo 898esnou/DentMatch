@@ -25,7 +25,7 @@ Este módulo son funciones puras (sin base de datos ni red) para poder probarlas
 import re
 from typing import List, Tuple
 
-from app.nombres import APELLIDOS, CONTEXTO_NOMBRE, NOMBRES, NOMBRES_SEGUROS, TITULOS
+from app.nombres import ANTES_DE_APELLIDO, APELLIDOS, CONTEXTO_NOMBRE, NOMBRES, NOMBRES_SEGUROS, TITULOS
 from app.texto import quitar_tildes
 
 # Una palabra "de nombre": empieza con letra y puede tener tildes, guion o apóstrofe.
@@ -110,6 +110,11 @@ def _tarjeta(m) -> str:
     return "[TARJETA]" if 13 <= len(solo) <= 19 and _cumple_luhn(solo) else m.group()
 
 
+def tiene_datos_bancarios(texto: str) -> bool:
+    """True si el texto trae un número de tarjeta o de cuenta bancaria (incluida la "cuenta RUT")."""
+    return bool(_CUENTA.search(texto)) or any(_tarjeta(m) == "[TARJETA]" for m in _TARJETA.finditer(texto))
+
+
 def _patente(m) -> str:
     texto = m.group()
     if texto.lower().startswith("patente"):
@@ -185,6 +190,7 @@ _TOKEN = re.compile(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+")
 _SOLO_ESPACIOS = re.compile(r"^[ ]{1,2}$")
 _ESPACIOS_O_PUNTO = re.compile(r"^\.?[ ]{1,2}$")
 _ESPACIOS_O_COMA = re.compile(r"^,?[ ]{1,2}$")
+_ESPACIOS_O_SIGNO = re.compile(r"^[.:,]?[ ]{1,2}$")
 # Palabras comunes que, aunque vayan con mayúscula (inicio de frase), no son parte de un nombre.
 _NO_NOMBRE = {
     "el", "la", "los", "las", "un", "una", "de", "del", "y", "o", "en", "con", "por", "para", "que", "me", "mi", "tengo",
@@ -250,6 +256,10 @@ def _ocultar_nombres_conocidos(texto: str) -> str:
         norma = t["norma"]
         sig = tokens[i + 1] if i + 1 < len(tokens) else None
         ant = tokens[i - 1] if i > 0 else None
+
+        # apellido de la lista en minúscula tras "me atiende", "dr", "apellido"...
+        if norma in ANTES_DE_APELLIDO and sig is not None and sig["norma"] in APELLIDOS and _ESPACIOS_O_SIGNO.match(entre(i, i + 1)):
+            reemplazos[i + 1] = "[APELLIDO]"
 
         # título + nombre con mayúscula
         if norma in TITULOS and sig is not None and sig["mayus"] and sig["norma"] not in _NO_NOMBRE:

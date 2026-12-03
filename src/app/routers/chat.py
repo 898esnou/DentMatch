@@ -38,7 +38,7 @@ from app.schemas_dominio import (
     ConversacionOut, HiloOut, MensajeInapropiadoOut, MensajeIn, MensajeOut, ParticipanteOut,
     ReporteCreadoOut, ReporteIn,
 )
-from app.citas_servicio import cita_out, cita_vigente, hay_cita_activa
+from app.citas_servicio import cita_out, cita_vigente, estudiante_puede_ver_datos, hay_cita_activa
 from app.servicios import ahora, ahora_chile
 from app.utils import nombre_corto
 
@@ -101,11 +101,20 @@ def _otra_parte(p: models.Postulacion, usuario: models.Usuario) -> models.Usuari
 
 
 def _borrar_vencidos(db: Session, postulaciones: List[models.Postulacion]) -> None:
-    """Borra el historial de las conversaciones cerradas hace más de 30 días."""
+    """Borra el historial de las conversaciones cerradas hace más de 30 días (y los datos respondidos en la atención)."""
     vencidas = [p.id for p in postulaciones if not _historial_vigente(p)]
     if vencidas:
         db.query(models.Mensaje).filter(models.Mensaje.postulacion_id.in_(vencidas)).delete(synchronize_session=False)
+        borrar_respuestas_nota(db, vencidas)
         db.commit()
+
+
+def borrar_respuestas_nota(db: Session, postulacion_ids: List[int]) -> None:
+    """Elimina lo que los pacientes respondieron en las atenciones de esas conversaciones."""
+    citas = db.query(models.Cita.id).filter(models.Cita.postulacion_id.in_(postulacion_ids))
+    db.query(models.RespuestaNota).filter(
+        models.RespuestaNota.cita_id.in_(citas.scalar_subquery())
+    ).delete(synchronize_session=False)
 
 
 # ---------- consultas ----------
@@ -131,7 +140,10 @@ def _base(db: Session, con_citas: bool = False):
         )
     )
     if con_citas:
-        consulta = consulta.options(joinedload(models.Postulacion.citas).joinedload(models.Cita.inasistencia))
+        citas = joinedload(models.Postulacion.citas)
+        consulta = consulta.options(
+            citas.joinedload(models.Cita.inasistencia), citas.joinedload(models.Cita.respuesta_nota)
+        )
     return consulta
 
 
@@ -296,23 +308,30 @@ def ver_hilo(
     recientes.reverse()  # del más antiguo al más nuevo
     # Como el tope (500) es mucho mayor que el mínimo para reportar (3), contar los mensajes
     # cargados equivale a contarlos todos: nos ahorramos un COUNT.
-    puede_reportar = (
-        len(recientes) >= sanciones.MIN_MENSAJES_REPORTAR
-        and not sanciones.tiene_reporte_pendiente(db, p.id, usuario.id)
-    )
+    sin_reporte = not sanciones.tiene_reporte_pendiente(db, p.id, usuario.id)
+    puede_reportar = len(recientes) >= sanciones.MIN_MENSAJES_REPORTAR and sin_reporte
     # La atención acordada viene en la misma consulta de la conversación (sin ir otra vez a la base).
     ahora_ = ahora_chile()
     vigente = cita_vigente(p.citas)
+    # El estudiante está viendo los datos que le respondió el paciente: queda registrado para que el paciente lo sepa.
+    respuesta = vigente.respuesta_nota if vigente else None
+    visto = bool(
+        respuesta and respuesta.texto and respuesta.vista_en is None
+        and usuario.rol == "estudiante" and estudiante_puede_ver_datos(p)
+    )
+    if visto:
+        respuesta.vista_en = ahora()
     salida = HiloOut(
         conversacion=_conversacion_out(p, usuario, 0, recientes[-1] if recientes else None),
         mensajes=[_mensaje_out(m, usuario) for m in recientes],
-        cita=cita_out(vigente, usuario, ahora_, _en_curso(p)) if vigente else None,
+        cita=cita_out(vigente, p, usuario, ahora_, _en_curso(p), _puede_escribir(p)) if vigente else None,
         puede_proponer=usuario.rol == "estudiante" and _puede_escribir(p) and not hay_cita_activa(p.citas, ahora_),
         mensajes_inapropiados=_mensajes_inapropiados(db, p, usuario),
         puede_reportar=puede_reportar,
+        puede_reportar_atencion=bool(vigente) and sin_reporte,
         aviso_moderacion=aviso,
     )
-    if marcados or aviso:
+    if marcados or aviso or visto:
         db.commit()
     return salida
 
