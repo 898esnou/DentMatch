@@ -39,7 +39,6 @@ body { margin: 0; background: var(--page-bg, #f4f7fd); color: var(--text); font-
 .terminos__rol { padding: 3px 10px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 800; }
 .terminos__rol--paciente { background: var(--secondary-soft); color: var(--secondary-dark); }
 .terminos__rol--estudiante { background: var(--primary-soft); color: var(--primary); }
-.terminos__contacto { padding: 2px 8px; border-radius: 6px; background: var(--warning-soft); color: #6b4300; font-weight: 700; }
 
 @media (max-width: 560px) {
   .terminos h1 { font-size: 23px; }

@@ -367,9 +367,9 @@
       textoBoton: "Enviar propuesta",
       campos: [
         { nombre: "fecha", etiqueta: "Día", tipo: "date", requerido: true, min: fechaDeHoy() },
-        { nombre: "hora", etiqueta: "Hora", tipo: "text", requerido: true, maxlength: 5, inputmode: "numeric", filtrar: limitarHora, placeholder: "Ej: 15:30", ayuda: "De 1 a 4 números, en formato de 24 horas: 9, 930 o 15:30." },
-        { nombre: "lugar", etiqueta: "Lugar", tipo: "text", requerido: true, maxlength: 150, placeholder: "Ej: Clínica Duoc UC, piso 2" },
-        { nombre: "descripcion", etiqueta: "Nota o datos que necesitas (opcional)", tipo: "textarea", maxlength: 300, placeholder: "Ej: Favor respóndeme esta nota con tu RUT y un teléfono",
+        { nombre: "hora", etiqueta: "Hora", tipo: "text", requerido: true, maxlength: 5, inputmode: "numeric", filtrar: limitarHora, ayuda: "De 1 a 4 números, en formato de 24 horas: 9, 930 o 15:30." },
+        { nombre: "lugar", etiqueta: "Lugar", tipo: "text", requerido: true, maxlength: 150 },
+        { nombre: "descripcion", etiqueta: "Nota o datos que necesitas (opcional)", tipo: "textarea", maxlength: 300,
           ayuda: "El paciente puede responderla en privado y la IA no la lee. Pide solo lo necesario y no escribas aquí datos de ninguna persona." },
       ],
       onEnviar: (v) => {

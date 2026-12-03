@@ -22,7 +22,7 @@ from app.auth import exigir_estudiante_verificado, require_estudiante_verificado
 from app.catalogos import ESTADOS_POSTULACION
 from app.database import get_db
 from app.sanciones import cuenta_activa
-from app.routers.chat import borrar_respuestas_nota
+from app.citas_servicio import borrar_respuestas_nota
 from app.routers.requerimientos import marcar_completado_si_corresponde
 from app.schemas_dominio import (
     ParticipanteOut, PostulacionIn, PostulacionOut, RequerimientoResumen, RespuestaIn,

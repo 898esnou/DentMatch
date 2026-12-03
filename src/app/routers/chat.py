@@ -38,7 +38,9 @@ from app.schemas_dominio import (
     ConversacionOut, HiloOut, MensajeInapropiadoOut, MensajeIn, MensajeOut, ParticipanteOut,
     ReporteCreadoOut, ReporteIn,
 )
-from app.citas_servicio import cita_out, cita_vigente, estudiante_puede_ver_datos, hay_cita_activa
+from app.citas_servicio import (
+    borrar_respuestas_nota, cita_out, cita_vigente, estudiante_puede_ver_datos, hay_cita_activa,
+)
 from app.servicios import ahora, ahora_chile
 from app.utils import nombre_corto
 
@@ -107,14 +109,6 @@ def _borrar_vencidos(db: Session, postulaciones: List[models.Postulacion]) -> No
         db.query(models.Mensaje).filter(models.Mensaje.postulacion_id.in_(vencidas)).delete(synchronize_session=False)
         borrar_respuestas_nota(db, vencidas)
         db.commit()
-
-
-def borrar_respuestas_nota(db: Session, postulacion_ids: List[int]) -> None:
-    """Elimina lo que los pacientes respondieron en las atenciones de esas conversaciones."""
-    citas = db.query(models.Cita.id).filter(models.Cita.postulacion_id.in_(postulacion_ids))
-    db.query(models.RespuestaNota).filter(
-        models.RespuestaNota.cita_id.in_(citas.scalar_subquery())
-    ).delete(synchronize_session=False)
 
 
 # ---------- consultas ----------

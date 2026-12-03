@@ -197,3 +197,23 @@ def test_un_tercero_no_puede_reportar_la_atencion(paciente, paciente2, estudiant
 ])
 def test_los_apellidos_en_minuscula_tras_una_pista_se_ocultan(texto, dato):
     assert dato not in anonimizar(texto)[0]
+
+
+def test_cancelar_la_solicitud_elimina_la_respuesta(paciente, estudiante):
+    pid, cid = _con_nota(paciente, estudiante)
+    _responder(paciente, cid)
+    sid = paciente.get(f"/api/postulaciones/{pid}").json()["solicitud"]["id"]
+    assert paciente.post(f"/api/solicitudes/{sid}/cancelar").status_code == 200
+    assert _guardadas() == []
+
+
+@pytest.mark.parametrize("sancionado", ["paciente", "estudiante"])
+@pytest.mark.parametrize("decision, extra", [("baneo", {}), ("suspension", {"dias": 2})])
+def test_sancionar_una_cuenta_elimina_la_respuesta(client, paciente, estudiante, sancionado, decision, extra):
+    _, cid = _con_nota(paciente, estudiante)
+    _responder(paciente, cid)
+    quien_reporta = estudiante if sancionado == "paciente" else paciente
+    rid = quien_reporta.post(f"/api/citas/{cid}/reportar", json={"motivo": "Uso indebido de este canal"}).json()["id"]
+    r = crear_admin(client).post(f"/api/admin/reportes/{rid}/resolver", json={"decision": decision, **extra})
+    assert r.status_code == 200, r.text
+    assert _guardadas() == []

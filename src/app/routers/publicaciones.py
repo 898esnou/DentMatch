@@ -22,7 +22,7 @@ from app.auth import require_estudiante_verificado, require_rol
 from app.catalogos import AREAS, ESTADOS_REPORTE, MOTIVOS_PUBLICACION
 from app.database import get_db
 from app.routers.admin_moderacion import _personas
-from app.routers.chat import borrar_respuestas_nota
+from app.citas_servicio import borrar_respuestas_nota
 from app.schemas_dominio import (
     DecisionPublicacionIn, PublicacionAdminOut, ReportePublicacionAdminOut, ReportePublicacionIn, ReporteCreadoOut,
 )

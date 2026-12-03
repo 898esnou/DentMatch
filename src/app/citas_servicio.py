@@ -3,12 +3,22 @@ Armado de la atención acordada para las respuestas de la API (lo usan el chat y
 Reglas en app/citas_reglas.py.
 """
 from datetime import datetime
-from typing import Iterable, Optional
+from typing import Iterable, List, Optional
+
+from sqlalchemy.orm import Session
 
 from app import models
 from app.catalogos import ESTADOS_CITA
 from app.citas_reglas import acciones_disponibles, admite_respuesta, en_margen_de_cancelacion, esta_activa
 from app.schemas_dominio import CitaOut, InasistenciaOut, RespuestaNotaOut
+
+
+def borrar_respuestas_nota(db: Session, postulacion_ids: List[int]) -> None:
+    """Elimina lo que los pacientes respondieron en las atenciones de esas conversaciones."""
+    citas = db.query(models.Cita.id).filter(models.Cita.postulacion_id.in_(postulacion_ids))
+    db.query(models.RespuestaNota).filter(
+        models.RespuestaNota.cita_id.in_(citas.scalar_subquery())
+    ).delete(synchronize_session=False)
 
 
 def cita_vigente(citas: Iterable[models.Cita]) -> Optional[models.Cita]:

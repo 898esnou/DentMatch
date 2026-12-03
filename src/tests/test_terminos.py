@@ -41,5 +41,5 @@ def test_la_pagina_de_terminos_es_publica_y_explica_la_ia_y_los_derechos(client)
     r = client.get("/terminos")
     assert r.status_code == 200
     html = r.text
-    for texto in ("Si eres paciente", "Si eres estudiante", "Gemini", "plan gratuito", "fuera de Chile", "supresión", "mayor de 18"):
+    for texto in ("Si eres paciente", "Si eres estudiante", "Gemini", "plan gratuito", "fuera de Chile", "borrado de tus datos", "dentmatch04@gmail.com", "mayor de 18"):
         assert texto in html

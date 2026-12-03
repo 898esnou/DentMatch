@@ -22,6 +22,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app import models
+from app.citas_servicio import borrar_respuestas_nota
 from app.moderacion import AVISO_AL_RECEPTOR, Resultado
 from app.servicios import ahora, recalcular_estado_solicitud
 from app.utils import nombre_corto
@@ -227,6 +228,7 @@ def _retirar_de_circulacion(
             continue  # un tratamiento ya terminado no se toca
         tenia_chat = p.estado == "Aceptada"
         p.estado, p.fecha_respuesta = "Cancelada", ahora()
+        borrar_respuestas_nota(db, [p.id])        # los datos que respondió el paciente no sobreviven a la sanción
         contraparte_id = solicitud.paciente_id if usuario.rol == "estudiante" else p.estudiante_id
         contraparte_rol = "paciente" if usuario.rol == "estudiante" else "estudiante"
         if tenia_chat:

@@ -23,7 +23,7 @@ from app.sanciones import verificar_cuenta
 
 router = APIRouter(prefix="/api", tags=["auth"])
 
-VERSION_TERMINOS = "2026-11"          # versión de los términos que se aceptan al registrarse (ver terminos.html)
+VERSION_TERMINOS = "2026-12"          # versión de los términos que se aceptan al registrarse (ver terminos.html)
 ANO_MINIMO_ESTUDIANTE = 4          # solo estudiantes de 4° año o superior atienden pacientes
 _VALIDADOR_CORREO = TypeAdapter(EmailStr)
 

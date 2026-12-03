@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.auth import require_rol
 from app.catalogos import AREAS, ESTADOS_SOLICITUD
+from app.citas_servicio import borrar_respuestas_nota
 from app.database import get_db
 from app.schemas_dominio import SolicitudIn, SolicitudOut, SolicitudUpdate
 from app.servicios import ahora, asegurar_detalle, contar_postulaciones
@@ -162,6 +163,7 @@ def cancelar_solicitud(
         if p.estado in ("Pendiente", "Aceptada"):
             p.estado = "Cancelada"
             p.fecha_respuesta = ahora()
+    borrar_respuestas_nota(db, [p.id for p in s.postulaciones])
     db.commit()
     db.refresh(s)
     return _out_con_conteo(db, s)
