@@ -217,3 +217,44 @@ def test_sancionar_una_cuenta_elimina_la_respuesta(client, paciente, estudiante,
     r = crear_admin(client).post(f"/api/admin/reportes/{rid}/resolver", json={"decision": decision, **extra})
     assert r.status_code == 200, r.text
     assert _guardadas() == []
+
+
+def _estado_cita(cid):
+    db = SessionLocal()
+    try:
+        return db.get(models.Cita, cid).estado
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("aceptar", [True, False])
+def test_cancelar_la_solicitud_cancela_la_atencion(paciente, estudiante, aceptar):
+    pid, cid = _con_nota(paciente, estudiante, aceptar=aceptar)
+    sid = paciente.get(f"/api/postulaciones/{pid}").json()["solicitud"]["id"]
+    assert paciente.post(f"/api/solicitudes/{sid}/cancelar").status_code == 200
+    assert _estado_cita(cid) == "Cancelada paciente"
+
+
+@pytest.mark.parametrize("sancionado, estado", [("paciente", "Cancelada paciente"), ("estudiante", "Cancelada")])
+@pytest.mark.parametrize("decision, extra", [("baneo", {}), ("suspension", {"dias": 2})])
+def test_sancionar_una_cuenta_cancela_la_atencion(client, paciente, estudiante, sancionado, estado, decision, extra):
+    _, cid = _con_nota(paciente, estudiante)
+    quien_reporta = estudiante if sancionado == "paciente" else paciente
+    rid = quien_reporta.post(f"/api/citas/{cid}/reportar", json={"motivo": "Uso indebido de este canal"}).json()["id"]
+    r = crear_admin(client).post(f"/api/admin/reportes/{rid}/resolver", json={"decision": decision, **extra})
+    assert r.status_code == 200, r.text
+    assert _estado_cita(cid) == estado
+
+
+def test_retirar_la_publicacion_cancela_la_atencion(client, paciente, estudiante):
+    pid, cid = _con_nota(paciente, estudiante)
+    _responder(paciente, cid)
+    sid = paciente.get(f"/api/postulaciones/{pid}").json()["solicitud"]["id"]
+    r = estudiante.post(f"/api/casos/{sid}/reportar", json={"motivo": "ofensivo"})
+    assert r.status_code == 201, r.text
+    admin = crear_admin(client)
+    rid = admin.get("/api/admin/publicaciones/reportes").json()[0]["id"]
+    r = admin.post(f"/api/admin/publicaciones/reportes/{rid}/resolver", json={"decision": "advertencia", "retirar": True})
+    assert r.status_code == 200, r.text
+    assert _estado_cita(cid) == "Cancelada paciente"
+    assert _guardadas() == []

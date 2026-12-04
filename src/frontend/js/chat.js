@@ -177,6 +177,9 @@
 
   // Título de la tarjeta: "No asistió" depende de quién faltó.
   function tituloDeCita(c) {
+    if ((c.estado === "Cancelada" || c.estado === "Cancelada paciente") && !hilo.conversacion.puede_escribir) {
+      return "Atención cancelada";
+    }
     if (c.estado === "No asistió") {
       return c.inasistencia && c.inasistencia.responsable_rol === "estudiante" ? "El estudiante no asistió" : "El paciente no asistió";
     }
@@ -212,6 +215,10 @@
       return estudiante
         ? "Registramos la inasistencia. Un administrador la revisará y decidirá."
         : "Registramos la inasistencia del estudiante. Lamentamos el inconveniente: te sugerimos buscar a otro estudiante. Un administrador la revisará.";
+    }
+    // Si la conversación completa se cerró (solicitud cancelada o retirada, sanción), no se atribuye un aviso a tiempo.
+    if ((c.estado === "Cancelada" || c.estado === "Cancelada paciente") && !hilo.conversacion.puede_escribir) {
+      return "La atención quedó cancelada porque la conversación se cerró.";
     }
     if (c.estado === "Cancelada paciente") {
       return estudiante ? "El paciente canceló con anticipación: ya puedes aceptar a otros pacientes."

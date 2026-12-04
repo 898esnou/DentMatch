@@ -22,7 +22,7 @@ from app.auth import exigir_estudiante_verificado, require_estudiante_verificado
 from app.catalogos import ESTADOS_POSTULACION
 from app.database import get_db
 from app.sanciones import cuenta_activa
-from app.citas_servicio import borrar_respuestas_nota
+from app.citas_servicio import cancelar_citas
 from app.routers.requerimientos import marcar_completado_si_corresponde
 from app.schemas_dominio import (
     ParticipanteOut, PostulacionIn, PostulacionOut, RequerimientoResumen, RespuestaIn,
@@ -238,12 +238,8 @@ def cancelar_postulacion(
     p.estado = "Cancelada"
     p.fecha_respuesta = ahora()
     recalcular_estado_solicitud(p.solicitud)
-    # Una atención propuesta o acordada de esta conversación ya no tiene sentido. Se marca según quién canceló,
-    # porque el chat muestra "cancelada por el estudiante" o "cancelada por el paciente".
-    db.query(models.Cita).filter(
-        models.Cita.postulacion_id == p.id, models.Cita.estado.in_(("Propuesta", "Aceptada"))
-    ).update({"estado": "Cancelada" if usuario.rol == "estudiante" else "Cancelada paciente"}, synchronize_session=False)
-    borrar_respuestas_nota(db, [p.id])
+    # Una atención propuesta o acordada de esta conversación ya no tiene sentido.
+    cancelar_citas(db, [p.id], usuario.rol)
     db.commit()
     return postulacion_out(_visible(db, p.id, usuario), usuario)
 

@@ -9,7 +9,9 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.catalogos import ESTADOS_CITA
-from app.citas_reglas import acciones_disponibles, admite_respuesta, en_margen_de_cancelacion, esta_activa
+from app.citas_reglas import (
+    ESTADOS_ACTIVOS, acciones_disponibles, admite_respuesta, en_margen_de_cancelacion, esta_activa,
+)
 from app.schemas_dominio import CitaOut, InasistenciaOut, RespuestaNotaOut
 
 
@@ -19,6 +21,21 @@ def borrar_respuestas_nota(db: Session, postulacion_ids: List[int]) -> None:
     db.query(models.RespuestaNota).filter(
         models.RespuestaNota.cita_id.in_(citas.scalar_subquery())
     ).delete(synchronize_session=False)
+
+
+def cancelar_citas(db: Session, postulacion_ids: List[int], rol_que_cancela: str) -> None:
+    """
+    Cierra las atenciones propuestas o aceptadas de conversaciones que dejaron de existir y elimina lo que el
+    paciente respondió en ellas. `rol_que_cancela` ('paciente' o 'estudiante') es el lado que salió: define el
+    estado que se muestra en el chat. No registra inasistencias.
+    """
+    db.query(models.Cita).filter(
+        models.Cita.postulacion_id.in_(postulacion_ids), models.Cita.estado.in_(ESTADOS_ACTIVOS)
+    ).update(
+        {"estado": "Cancelada" if rol_que_cancela == "estudiante" else "Cancelada paciente"},
+        synchronize_session=False,
+    )
+    borrar_respuestas_nota(db, postulacion_ids)
 
 
 def cita_vigente(citas: Iterable[models.Cita]) -> Optional[models.Cita]:
