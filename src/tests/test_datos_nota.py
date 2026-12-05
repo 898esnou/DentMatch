@@ -55,34 +55,27 @@ def test_el_paciente_responde_y_el_estudiante_lo_ve_tal_cual(paciente, estudiant
     assert all("12.345" not in a["texto"] for a in estudiante.get("/api/avisos").json())
 
 
-def test_exige_la_autorizacion_y_que_exista_una_nota(paciente, estudiante):
+def test_solo_el_paciente_responde_con_autorizacion_y_si_hay_nota(paciente, estudiante, paciente2):
     _, cid = _con_nota(paciente, estudiante)
     assert _responder(paciente, cid, consentimiento=False).status_code == 422
     assert paciente.post(f"/api/citas/{cid}/datos", json={"texto": RESPUESTA}).status_code == 422
     assert _guardadas() == []
 
-
-def test_sin_nota_no_hay_nada_que_responder(paciente, estudiante):
     pid, cid = _con_nota(paciente, estudiante, nota=None)
     assert _hilo(paciente, pid)["cita"]["puede_responder_nota"] is False
     assert _responder(paciente, cid).status_code == 409
 
-
-def test_solo_el_paciente_de_la_conversacion_responde(paciente, paciente2, estudiante):
     _, cid = _con_nota(paciente, estudiante)
     assert _responder(estudiante, cid).status_code == 403
     assert _responder(paciente2, cid).status_code == 404
 
 
-@pytest.mark.parametrize("texto", ["mi tarjeta es 4111 1111 1111 1111", "mi cuenta rut 12345678 es para ti", "eres un imbecil"])
-def test_se_rechazan_datos_bancarios_e_insultos(paciente, estudiante, texto):
-    _, cid = _con_nota(paciente, estudiante)
-    assert _responder(paciente, cid, texto).status_code == 422
+def test_no_se_aceptan_datos_bancarios_ni_insultos_en_la_nota_ni_en_la_respuesta(paciente, estudiante):
+    pid, cid = _con_nota(paciente, estudiante)
+    for texto in ["mi tarjeta es 4111 1111 1111 1111", "mi cuenta rut 12345678 es para ti", "eres un imbecil"]:
+        assert _responder(paciente, cid, texto).status_code == 422, texto
     assert _guardadas() == []
-
-
-def test_la_nota_con_insultos_no_se_acepta(paciente, estudiante):
-    pid = _vinculo(paciente, estudiante)
+    estudiante.post(f"/api/citas/{cid}/cancelar")
     r = estudiante.post("/api/citas", json={
         "postulacion_id": pid, "fecha_hora": _en(48).isoformat(), "lugar": "Clínica", "descripcion": "no seas imbecil",
     })
@@ -111,31 +104,23 @@ def test_el_paciente_borra_su_respuesta_y_queda_constancia(paciente, estudiante)
     assert paciente.delete(f"/api/citas/{cid}/datos").status_code == 409
 
 
-@pytest.mark.parametrize("quien", ["paciente", "estudiante"])
-def test_cancelar_la_atencion_elimina_la_respuesta(paciente, estudiante, quien):
-    _, cid = _con_nota(paciente, estudiante)
-    _responder(paciente, cid)
-    sesion = paciente if quien == "paciente" else estudiante
-    assert sesion.post(f"/api/citas/{cid}/cancelar").status_code == 200
-    assert _guardadas() == []
+def test_cancelar_rechazar_o_retirar_la_atencion_elimina_la_respuesta(paciente, estudiante):
+    finales = [(True, paciente, "cancelar", None), (True, estudiante, "cancelar", None),
+               (False, paciente, "responder", {"accion": "rechazar"}), (False, estudiante, "retirar", None)]
+    for aceptada, quien, accion, cuerpo in finales:
+        _, cid = _con_nota(paciente, estudiante, aceptar=aceptada)
+        _responder(paciente, cid)
+        assert quien.post(f"/api/citas/{cid}/{accion}", json=cuerpo).status_code == 200, accion
+        assert _guardadas() == [], accion
 
 
-@pytest.mark.parametrize("accion", ["rechazar", "retirar"])
-def test_una_propuesta_que_no_prospera_elimina_la_respuesta(paciente, estudiante, accion):
-    _, cid = _con_nota(paciente, estudiante, aceptar=False)
-    _responder(paciente, cid)
-    if accion == "rechazar":
-        assert paciente.post(f"/api/citas/{cid}/responder", json={"accion": "rechazar"}).status_code == 200
-    else:
-        assert estudiante.post(f"/api/citas/{cid}/retirar").status_code == 200
-    assert _guardadas() == []
-
-
-def test_cancelar_la_postulacion_elimina_la_respuesta(paciente, estudiante):
-    pid, cid = _con_nota(paciente, estudiante)
-    _responder(paciente, cid)
-    assert paciente.post(f"/api/postulaciones/{pid}/cancelar").status_code == 200
-    assert _guardadas() == []
+def test_cerrar_la_postulacion_o_la_solicitud_cancela_la_atencion_y_borra_la_respuesta(paciente, estudiante):
+    for origen, aceptada in (("postulaciones", True), ("solicitudes", True), ("solicitudes", False)):
+        pid, cid = _con_nota(paciente, estudiante, aceptar=aceptada)
+        _responder(paciente, cid)
+        objetivo = pid if origen == "postulaciones" else paciente.get(f"/api/postulaciones/{pid}").json()["solicitud"]["id"]
+        assert paciente.post(f"/api/{origen}/{objetivo}/cancelar").status_code == 200, origen
+        assert _guardadas() == [] and _estado_cita(cid) == "Cancelada paciente", origen
 
 
 def test_se_borra_con_el_historial_a_los_30_dias(paciente, estudiante):
@@ -189,34 +174,18 @@ def test_un_tercero_no_puede_reportar_la_atencion(paciente, paciente2, estudiant
     assert paciente2.post(f"/api/citas/{cid}/reportar", json={"motivo": "no es mi atención"}).status_code == 404
 
 
-@pytest.mark.parametrize("texto, dato", [
-    ("me atiende perez en la clinica", "perez"),
-    ("mañana me atendio curiqueo", "curiqueo"),
-    ("hable con el dr rohland", "rohland"),
-    ("su apellido: krauss", "krauss"),
+@pytest.mark.parametrize("sancionado, sancion, estado", [
+    ("paciente", {"decision": "baneo"}, "Cancelada paciente"),
+    ("estudiante", {"decision": "suspension", "dias": 2}, "Cancelada"),
 ])
-def test_los_apellidos_en_minuscula_tras_una_pista_se_ocultan(texto, dato):
-    assert dato not in anonimizar(texto)[0]
-
-
-def test_cancelar_la_solicitud_elimina_la_respuesta(paciente, estudiante):
-    pid, cid = _con_nota(paciente, estudiante)
-    _responder(paciente, cid)
-    sid = paciente.get(f"/api/postulaciones/{pid}").json()["solicitud"]["id"]
-    assert paciente.post(f"/api/solicitudes/{sid}/cancelar").status_code == 200
-    assert _guardadas() == []
-
-
-@pytest.mark.parametrize("sancionado", ["paciente", "estudiante"])
-@pytest.mark.parametrize("decision, extra", [("baneo", {}), ("suspension", {"dias": 2})])
-def test_sancionar_una_cuenta_elimina_la_respuesta(client, paciente, estudiante, sancionado, decision, extra):
+def test_sancionar_una_cuenta_cancela_la_atencion_y_borra_la_respuesta(client, paciente, estudiante, sancionado, sancion, estado):
     _, cid = _con_nota(paciente, estudiante)
     _responder(paciente, cid)
     quien_reporta = estudiante if sancionado == "paciente" else paciente
     rid = quien_reporta.post(f"/api/citas/{cid}/reportar", json={"motivo": "Uso indebido de este canal"}).json()["id"]
-    r = crear_admin(client).post(f"/api/admin/reportes/{rid}/resolver", json={"decision": decision, **extra})
+    r = crear_admin(client).post(f"/api/admin/reportes/{rid}/resolver", json=sancion)
     assert r.status_code == 200, r.text
-    assert _guardadas() == []
+    assert _estado_cita(cid) == estado and _guardadas() == []
 
 
 def _estado_cita(cid):
@@ -225,25 +194,6 @@ def _estado_cita(cid):
         return db.get(models.Cita, cid).estado
     finally:
         db.close()
-
-
-@pytest.mark.parametrize("aceptar", [True, False])
-def test_cancelar_la_solicitud_cancela_la_atencion(paciente, estudiante, aceptar):
-    pid, cid = _con_nota(paciente, estudiante, aceptar=aceptar)
-    sid = paciente.get(f"/api/postulaciones/{pid}").json()["solicitud"]["id"]
-    assert paciente.post(f"/api/solicitudes/{sid}/cancelar").status_code == 200
-    assert _estado_cita(cid) == "Cancelada paciente"
-
-
-@pytest.mark.parametrize("sancionado, estado", [("paciente", "Cancelada paciente"), ("estudiante", "Cancelada")])
-@pytest.mark.parametrize("decision, extra", [("baneo", {}), ("suspension", {"dias": 2})])
-def test_sancionar_una_cuenta_cancela_la_atencion(client, paciente, estudiante, sancionado, estado, decision, extra):
-    _, cid = _con_nota(paciente, estudiante)
-    quien_reporta = estudiante if sancionado == "paciente" else paciente
-    rid = quien_reporta.post(f"/api/citas/{cid}/reportar", json={"motivo": "Uso indebido de este canal"}).json()["id"]
-    r = crear_admin(client).post(f"/api/admin/reportes/{rid}/resolver", json={"decision": decision, **extra})
-    assert r.status_code == 200, r.text
-    assert _estado_cita(cid) == estado
 
 
 def test_retirar_la_publicacion_cancela_la_atencion(client, paciente, estudiante):

@@ -54,6 +54,10 @@ pm.collectionVariables.set('fechaAtencion', d.getFullYear() + '-' + dos(d.getMon
 CITA = {"postulacion_id": "{{postulacionId}}", "fecha_hora": "{{fechaAtencion}}",
         "lugar": "Clínica Duoc UC, piso 2", "descripcion": "Limpieza y revisión general"}
 
+# Atención de la carpeta 10: la nota pide algo que el paciente responde fuera del alcance de la IA.
+CITA3 = dict(CITA, postulacion_id="{{postulacion3Id}}", descripcion="Responde esta nota con un teléfono de contacto")
+NOTA = {"texto": "Me puedes ubicar en la tarde", "consentimiento": True}
+
 
 def p(carpeta, nombre, metodo, ruta, quien=None, ok=200, json_=None, form=None, guarda=None, campos=None,
       sin=None, lista=False, pre=None, descripcion=""):
@@ -65,10 +69,11 @@ def p(carpeta, nombre, metodo, ruta, quien=None, ok=200, json_=None, form=None, 
                 guarda=guarda or {}, campos=campos or {}, sin=sin or [], lista=lista, pre=pre, descripcion=descripcion)
 
 
-C0, C1, C2, C3, C4, C5, C6, C7, C8, C9 = (
+C0, C1, C2, C3, C4, C5, C6, C7, C8, C9, C10, C11 = (
     "0. Preparación", "1. Autenticación", "2. Seguridad y roles", "3. Solicitudes", "4. Requerimientos",
     "5. Postulaciones", "6. Chat y moderación", "7. Panel de administración",
-    "8. Baneo por advertencias", "9. Búsqueda y cierre")
+    "8. Baneo por advertencias", "9. Búsqueda y cierre",
+    "10. Nota de la atención e inasistencias", "11. Publicaciones reportadas")
 
 
 PASOS = [
@@ -115,6 +120,12 @@ PASOS = [
             "rol": "estudiante", "universidad": "Universidad de Chile", "ano_carrera": "3"}),
     p(C1, "Contraseña incorrecta", "POST", "/api/login", ok=401,
       json_={"correo": "paciente.{{sufijo}}@postman.cl", "contrasena": "equivocada"}),
+    p(C1, "Primer intento con un correo cualquiera", "POST", "/api/login", ok=401,
+      json_={"correo": "adivina.{{sufijo}}@postman.cl", "contrasena": "equivocada"}),
+    p(C1, "Segundo intento", "POST", "/api/login", ok=401,
+      json_={"correo": "adivina.{{sufijo}}@postman.cl", "contrasena": "equivocada"}),
+    p(C1, "Al tercer error hay que esperar 30 segundos", "POST", "/api/login", ok=429,
+      json_={"correo": "adivina.{{sufijo}}@postman.cl", "contrasena": "equivocada"}),
     p(C1, "Consultar /me sin sesión", "GET", "/api/me", ok=401),
     p(C1, "Consultar /me como paciente", "GET", "/api/me", quien="paciente", campos={"rol": "paciente"}),
 
@@ -250,6 +261,66 @@ PASOS = [
     p(C9, "El requerimiento sumó avance", "GET", "/api/requerimientos/{{requerimientoId}}", quien="estudiante", campos={"cantidad_completada": 1}),
     p(C9, "El chat queda en solo lectura", "POST", "/api/chat/{{postulacionId}}/mensajes", quien="paciente", ok=409,
       json_={"contenido": "Gracias por todo"}),
+
+    # ------------------------------------------------------------------ 10. Nota de la atención e inasistencias
+    p(C10, "Paciente publica una solicitud nueva", "POST", "/api/solicitudes", quien="paciente", ok=201, json_=SOLICITUD,
+      guarda={"solicitud3Id": "id"}),
+    p(C10, "Estudiante postula a la solicitud nueva", "POST", "/api/postulaciones", quien="estudiante", ok=201,
+      json_={"solicitud_id": "{{solicitud3Id}}"}, guarda={"postulacion3Id": "id"}),
+    p(C10, "Paciente acepta la postulación nueva", "POST", "/api/postulaciones/{{postulacion3Id}}/responder", quien="paciente",
+      json_={"accion": "aceptar"}),
+    p(C10, "Estudiante propone una atención con nota", "POST", "/api/citas", quien="estudiante", ok=201, json_=CITA3,
+      pre=PRE_FECHA_ATENCION, guarda={"cita3Id": "id"}, campos={"estado": "Propuesta"}),
+    p(C10, "La nota no se responde sin autorización", "POST", "/api/citas/{{cita3Id}}/datos", quien="paciente", ok=422,
+      json_=dict(NOTA, consentimiento=False)),
+    p(C10, "Se rechazan datos de tarjetas en la respuesta", "POST", "/api/citas/{{cita3Id}}/datos", quien="paciente", ok=422,
+      json_=dict(NOTA, texto="mi tarjeta es 4111 1111 1111 1111")),
+    p(C10, "El estudiante no responde la nota", "POST", "/api/citas/{{cita3Id}}/datos", quien="estudiante", ok=403, json_=NOTA),
+    p(C10, "Paciente responde la nota", "POST", "/api/citas/{{cita3Id}}/datos", quien="paciente", json_=NOTA,
+      campos={"respuesta_nota": None}),
+    p(C10, "Paciente borra su respuesta", "DELETE", "/api/citas/{{cita3Id}}/datos", quien="paciente"),
+    p(C10, "No hay nada que borrar dos veces", "DELETE", "/api/citas/{{cita3Id}}/datos", quien="paciente", ok=409),
+    p(C10, "Paciente acepta la atención con nota", "POST", "/api/citas/{{cita3Id}}/responder", quien="paciente",
+      json_={"accion": "aceptar"}, campos={"estado": "Aceptada"}),
+    p(C10, "No se marca realizada antes de la hora", "POST", "/api/citas/{{cita3Id}}/realizada", quien="estudiante", ok=409),
+    p(C10, "No se informa inasistencia antes de la hora", "POST", "/api/citas/{{cita3Id}}/no-asistio", quien="estudiante", ok=409,
+      json_={}),
+    p(C10, "Paciente cancela con anticipación", "POST", "/api/citas/{{cita3Id}}/cancelar", quien="paciente",
+      campos={"estado": "Cancelada paciente"}),
+    p(C10, "Paciente no entra a las inasistencias", "GET", "/api/admin/inasistencias", quien="paciente", ok=403),
+    p(C10, "Admin lista las inasistencias", "GET", "/api/admin/inasistencias", quien="admin", lista=True),
+    p(C10, "Resolver una inasistencia que no existe", "POST", "/api/admin/inasistencias/999999/resolver", quien="admin", ok=404,
+      json_={"decision": "descartar"}),
+    p(C10, "Paciente reporta mal uso de la atención", "POST", "/api/citas/{{cita3Id}}/reportar", quien="paciente", ok=201,
+      json_={"motivo": "Uso indebido de la nota de la atención"}, guarda={"reporteAtencionId": "id"}),
+    p(C10, "No se reporta dos veces la atención", "POST", "/api/citas/{{cita3Id}}/reportar", quien="paciente", ok=409,
+      json_={"motivo": "Uso indebido de la nota de la atención"}),
+    p(C10, "Admin descarta el reporte de la atención", "POST", "/api/admin/reportes/{{reporteAtencionId}}/resolver", quien="admin",
+      json_={"decision": "descartar"}),
+
+    # ------------------------------------------------------------------ 11. Publicaciones reportadas
+    p(C11, "Estudiante propone otra atención", "POST", "/api/citas", quien="estudiante", ok=201, json_=CITA3,
+      guarda={"cita4Id": "id"}),
+    p(C11, "Paciente no reporta publicaciones", "POST", "/api/casos/{{solicitud3Id}}/reportar", quien="paciente", ok=403,
+      json_={"motivo": "broma"}),
+    p(C11, "Motivo de reporte inválido", "POST", "/api/casos/{{solicitud3Id}}/reportar", quien="estudiante", ok=422,
+      json_={"motivo": "cualquiera"}),
+    p(C11, "Estudiante reporta la publicación", "POST", "/api/casos/{{solicitud3Id}}/reportar", quien="estudiante", ok=201,
+      json_={"motivo": "broma", "detalle": "No parece real"}, guarda={"reportePublicacionId": "id"}),
+    p(C11, "No se reporta dos veces la publicación", "POST", "/api/casos/{{solicitud3Id}}/reportar", quien="estudiante", ok=409,
+      json_={"motivo": "broma"}),
+    p(C11, "Admin ve todo lo publicado", "GET", "/api/admin/publicaciones", quien="admin", lista=True),
+    p(C11, "Admin ve las publicaciones reportadas", "GET", "/api/admin/publicaciones/reportes", quien="admin", lista=True),
+    p(C11, "Time-out de publicación sin días", "POST", "/api/admin/publicaciones/reportes/{{reportePublicacionId}}/resolver",
+      quien="admin", ok=422, json_={"decision": "suspension"}),
+    p(C11, "Admin advierte y retira la publicación", "POST", "/api/admin/publicaciones/reportes/{{reportePublicacionId}}/resolver",
+      quien="admin", json_={"decision": "advertencia", "retirar": True}, campos={"decision": "advertencia"}),
+    p(C11, "El reporte de publicación no se resuelve dos veces", "POST",
+      "/api/admin/publicaciones/reportes/{{reportePublicacionId}}/resolver", quien="admin", ok=409, json_={"decision": "descartar"}),
+    p(C11, "La publicación retirada queda cancelada", "GET", "/api/solicitudes/{{solicitud3Id}}", quien="paciente",
+      campos={"estado": "Cancelada"}),
+    p(C11, "La atención de esa publicación ya no sigue en pie", "POST", "/api/citas/{{cita4Id}}/retirar", quien="estudiante", ok=409,
+      descripcion="Al retirar la publicación, sus atenciones propuestas o aceptadas quedan canceladas."),
 ]
 
 TOKEN = {"admin": "tokenAdmin", "paciente": "tokenPaciente", "estudiante": "tokenEstudiante", "paciente2": "tokenPaciente2"}
@@ -306,7 +377,7 @@ def generar():
         "info": {
             "name": "DentMatch API",
             "description": "Pruebas de la API de DentMatch. Ejecutar la colección completa, en orden, con Collection Runner. "
-                           "Ver pruebas/Pruebas_postman.md.",
+                           "Ver Fase 2/Evidencias de Proyecto/pruebas/Pruebas_postman.md.",
             "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
         },
         "item": [{"name": nombre, "item": items} for nombre, items in carpetas.items()],

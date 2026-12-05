@@ -99,5 +99,6 @@ async function iniciarSesion(correo, contrasena) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ correo, contrasena }),
   });
-  return { ok: respuesta.ok, data: await leerJsonSeguro(respuesta) };
+  const espera = respuesta.status === 429 ? Number(respuesta.headers.get("Retry-After")) || 30 : 0;
+  return { ok: respuesta.ok, espera, data: await leerJsonSeguro(respuesta) };
 }

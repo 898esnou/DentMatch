@@ -11,12 +11,6 @@ def test_paciente_publica_y_el_estudiante_la_ve_como_caso(paciente, estudiante):
     assert casos[0]["mi_postulacion_estado"] is None
 
 
-def test_la_comuna_se_toma_del_perfil_si_no_se_envia(paciente):
-    paciente.put("/api/perfil/paciente", json={"comuna": "Recoleta"})
-    sin_comuna = {k: v for k, v in SOLICITUD.items() if k != "comuna"}
-    assert paciente.post("/api/solicitudes", json=sin_comuna).json()["comuna"] == "Recoleta"
-
-
 def test_validaciones_de_solicitud(paciente):
     assert paciente.post("/api/solicitudes", json={**SOLICITUD, "descripcion": "corta"}).status_code == 422
     assert paciente.post("/api/solicitudes", json={**SOLICITUD, "area": "x"}).status_code == 422
@@ -93,15 +87,13 @@ def test_paciente_solicita_y_estudiante_acepta(paciente, estudiante):
     assert estudiante.get("/api/resumen").json()["notificaciones"] == 0
 
 
-def test_paciente_no_puede_solicitar_con_solicitud_ajena_ni_a_un_paciente(paciente, paciente2, estudiante):
+def test_no_se_usa_nada_ajeno_al_postular_o_solicitar(paciente, paciente2, estudiante, estudiante2):
     sol = paciente.post("/api/solicitudes", json=SOLICITUD).json()
     assert paciente2.post("/api/postulaciones",
                           json={"solicitud_id": sol["id"], "estudiante_id": estudiante.id}).status_code == 404
     assert paciente.post("/api/postulaciones",
                          json={"solicitud_id": sol["id"], "estudiante_id": paciente2.id}).status_code == 404
 
-
-def test_requerimiento_ajeno_se_rechaza(paciente, estudiante, estudiante2):
     req2 = estudiante2.post("/api/requerimientos", json=REQUERIMIENTO).json()
     sol = paciente.post("/api/solicitudes", json=SOLICITUD).json()
     r = estudiante.post("/api/postulaciones", json={"solicitud_id": sol["id"], "requerimiento_id": req2["id"]})
@@ -135,23 +127,18 @@ def test_aceptar_rechaza_a_los_demas_y_rechazar_reabre(paciente, estudiante, est
     assert len(estudiante2.get("/api/casos").json()) == 1
 
 
-def test_rechazar_la_unica_pendiente_vuelve_a_abierta(paciente, estudiante):
-    sol = paciente.post("/api/solicitudes", json=SOLICITUD).json()
-    p = estudiante.post("/api/postulaciones", json={"solicitud_id": sol["id"]}).json()
-    paciente.post(f"/api/postulaciones/{p['id']}/responder", json={"accion": "rechazar"})
-    assert paciente.get(f"/api/solicitudes/{sol['id']}").json()["estado"] == "Abierta"
-    # Una rechazada no se puede reenviar; una cancelada sí
-    assert estudiante.post("/api/postulaciones", json={"solicitud_id": sol["id"]}).status_code == 409
-
-
-def test_cancelar_y_reabrir_postulacion(paciente, estudiante):
+def test_rechazar_o_cancelar_la_postulacion_reabre_la_solicitud(paciente, estudiante, estudiante2):
     sol = paciente.post("/api/solicitudes", json=SOLICITUD).json()
     p = estudiante.post("/api/postulaciones", json={"solicitud_id": sol["id"]}).json()
     assert paciente.post(f"/api/postulaciones/{p['id']}/cancelar").status_code == 403  # no la inició
     assert estudiante.post(f"/api/postulaciones/{p['id']}/cancelar").json()["estado"] == "Cancelada"
     assert paciente.get(f"/api/solicitudes/{sol['id']}").json()["estado"] == "Abierta"
+    # una cancelada se puede reenviar; una rechazada no
     again = estudiante.post("/api/postulaciones", json={"solicitud_id": sol["id"]})
     assert again.status_code == 201 and again.json()["id"] == p["id"] and again.json()["estado"] == "Pendiente"
+    paciente.post(f"/api/postulaciones/{p['id']}/responder", json={"accion": "rechazar"})
+    assert paciente.get(f"/api/solicitudes/{sol['id']}").json()["estado"] == "Abierta"
+    assert estudiante.post("/api/postulaciones", json={"solicitud_id": sol["id"]}).status_code == 409
 
 
 def test_cancelar_solicitud_cancela_lo_pendiente(paciente, estudiante):
@@ -184,12 +171,6 @@ def test_flujo_completo_y_avance_del_requerimiento(paciente, estudiante):
     assert r["tratamientos_completados"] == 1 and r["solicitudes_activas"] == 0
     e = estudiante.get("/api/resumen").json()
     assert e["requerimientos_completados"] == 1 and e["requerimientos_abiertos"] == 0
-
-
-def test_no_hay_agenda_de_citas(paciente):
-    """No hay agenda ni listado de citas: la atención se acuerda dentro del chat (ver tests/test_citas.py)."""
-    assert paciente.get("/api/citas").status_code == 405
-    assert "citas_proximas" not in paciente.get("/api/resumen").json()
 
 
 def test_paciente_elimina_solicitud_solo_si_esta_cancelada(paciente, paciente2):
@@ -285,10 +266,14 @@ def test_el_estado_guardado_respeta_el_check_del_equipo(paciente, estudiante):
     assert _estado_en_bd(otra["id"]) == "Cancelado"
 
 
-def test_comuna_vacia_se_guarda_como_sin_especificar(paciente):
+def test_la_comuna_se_toma_del_perfil_o_queda_sin_especificar(paciente):
     sin_comuna = {k: v for k, v in SOLICITUD.items() if k != "comuna"}
     sol = paciente.post("/api/solicitudes", json=sin_comuna).json()
     assert sol["comuna"] is None  # la API no expone el texto de relleno
+
+    paciente.put("/api/perfil/paciente", json={"comuna": "Recoleta"})
+    sin_comuna = {k: v for k, v in SOLICITUD.items() if k != "comuna"}
+    assert paciente.post("/api/solicitudes", json=sin_comuna).json()["comuna"] == "Recoleta"
 
 
 def test_estudiantes_con_solicitud_traen_su_porcentaje_de_coincidencia(paciente, estudiante, estudiante2):

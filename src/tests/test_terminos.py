@@ -9,6 +9,9 @@ DATOS = {"nombre_completo": "Ana Pérez Soto", "rut": "12.345.678-5", "correo": 
 def test_no_se_crea_la_cuenta_sin_aceptar_los_terminos(client):
     r = client.post("/api/registro", data=DATOS)
     assert r.status_code == 400 and "términos" in r.json()["detail"]
+    assert client.post("/api/registro", data={**DATOS, "acepta_terminos": "false"}).status_code == 400
+    r = client.post("/api/registro", data={**DATOS, "rol": "admin"})   # los otros errores se informan primero
+    assert r.status_code == 400 and r.json()["detail"] == "Rol inválido"
     db = SessionLocal()
     try:
         assert db.query(models.Usuario).count() == 0
@@ -26,15 +29,6 @@ def test_aceptar_los_terminos_deja_constancia_con_la_version(client):
         assert filas[0].usuario_id == r.json()["id"] and filas[0].version and filas[0].fecha
     finally:
         db.close()
-
-
-def test_rechazar_los_terminos_explicitamente_tampoco_crea_la_cuenta(client):
-    assert client.post("/api/registro", data={**DATOS, "acepta_terminos": "false"}).status_code == 400
-
-
-def test_los_otros_errores_del_formulario_se_informan_primero(client):
-    r = client.post("/api/registro", data={**DATOS, "rol": "admin"})
-    assert r.status_code == 400 and r.json()["detail"] == "Rol inválido"
 
 
 def test_la_pagina_de_terminos_es_publica_y_explica_la_ia_y_los_derechos(client):

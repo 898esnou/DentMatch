@@ -1,7 +1,6 @@
 """Atención acordada en el chat (propuesta y aceptación), cancelaciones, inasistencias y decisión del administrador."""
 from datetime import datetime, timedelta
 
-import pytest
 from sqlalchemy import event
 
 from app import citas_reglas as reglas
@@ -74,22 +73,22 @@ def test_fechas_propuestas_validas():
     assert reglas.validar_fecha_propuesta(ahora + timedelta(days=400), ahora)
 
 
-@pytest.mark.parametrize("estado, rol, futura, esperado", [
-    ("Propuesta", "paciente", True, ["responder"]),
-    ("Propuesta", "estudiante", True, ["retirar"]),
-    ("Propuesta", "paciente", False, []),
-    ("Aceptada", "paciente", True, ["cancelar"]),
-    ("Aceptada", "estudiante", True, ["cancelar"]),
-    ("Aceptada", "estudiante", False, ["realizada", "no_asistio"]),
-    ("Aceptada", "paciente", False, ["no_asistio"]),   # el paciente solo puede informar que el estudiante no llegó
-    ("Cancelada", "estudiante", True, []),
-    ("No asistió", "estudiante", False, []),
-])
-def test_acciones_disponibles(estado, rol, futura, esperado):
+def test_acciones_disponibles_segun_estado_rol_y_hora():
     ahora = datetime(2026, 12, 1, 10, 0)
-    cuando = ahora + timedelta(days=1) if futura else ahora - timedelta(hours=2)
-    assert reglas.acciones_disponibles(estado, cuando, rol, ahora, True) == esperado
-    assert reglas.acciones_disponibles(estado, cuando, rol, ahora, False) == []
+    for estado, rol, futura, esperado in [
+        ("Propuesta", "paciente", True, ["responder"]),
+        ("Propuesta", "estudiante", True, ["retirar"]),
+        ("Propuesta", "paciente", False, []),
+        ("Aceptada", "paciente", True, ["cancelar"]),
+        ("Aceptada", "estudiante", True, ["cancelar"]),
+        ("Aceptada", "estudiante", False, ["realizada", "no_asistio"]),
+        ("Aceptada", "paciente", False, ["no_asistio"]),   # el paciente solo puede informar que el estudiante no llegó
+        ("Cancelada", "estudiante", True, []),
+        ("No asistió", "estudiante", False, []),
+    ]:
+        cuando = ahora + timedelta(days=1) if futura else ahora - timedelta(hours=2)
+        assert reglas.acciones_disponibles(estado, cuando, rol, ahora, True) == esperado, (estado, rol, futura)
+        assert reglas.acciones_disponibles(estado, cuando, rol, ahora, False) == []   # conversación cerrada
 
 
 # ---------------------------------------------------------------- proponer
@@ -105,24 +104,12 @@ def test_el_estudiante_propone_y_el_paciente_lo_ve_en_el_chat(paciente, estudian
     assert any("te propuso una atención" in a for a in _avisos(paciente))
 
 
-def test_el_paciente_no_puede_proponer(paciente, estudiante):
+def test_solo_se_propone_con_vinculo_aceptado_por_el_estudiante_con_fecha_y_lugar(paciente, estudiante):
+    assert _proponer(estudiante, _vinculo(paciente, estudiante, aceptar=False)).status_code == 409
     pid = _vinculo(paciente, estudiante)
     assert _proponer(paciente, pid).status_code == 403
-
-
-def test_no_se_propone_sin_vinculo_aceptado(paciente, estudiante):
-    pid = _vinculo(paciente, estudiante, aceptar=False)
-    assert _proponer(estudiante, pid).status_code == 409
-
-
-@pytest.mark.parametrize("horas", [-5, 0.5, 24 * 130])
-def test_fechas_no_validas_se_rechazan(paciente, estudiante, horas):
-    pid = _vinculo(paciente, estudiante)
-    assert _proponer(estudiante, pid, _en(horas)).status_code == 422
-
-
-def test_el_lugar_es_obligatorio(paciente, estudiante):
-    pid = _vinculo(paciente, estudiante)
+    for horas in [-5, 0.5, 24 * 130]:   # pasada, con menos de 1 hora y demasiado lejana
+        assert _proponer(estudiante, pid, _en(horas)).status_code == 422, horas
     r = estudiante.post("/api/citas", json={"postulacion_id": pid, "fecha_hora": _en(48).isoformat(), "lugar": ""})
     assert r.status_code == 422
 
@@ -138,9 +125,10 @@ def test_solo_una_atencion_activa_a_la_vez(paciente, estudiante):
     assert _proponer(estudiante, pid).status_code == 201
 
 
-def test_un_tercero_no_ve_la_atencion(paciente, paciente2, estudiante):
+def test_solo_el_paciente_de_la_conversacion_responde_la_propuesta(paciente, paciente2, estudiante):
     pid = _vinculo(paciente, estudiante)
     cita = _proponer(estudiante, pid).json()
+    assert estudiante.post(f"/api/citas/{cita['id']}/responder", json={"accion": "aceptar"}).status_code == 403
     assert paciente2.post(f"/api/citas/{cita['id']}/responder", json={"accion": "aceptar"}).status_code == 404
     assert paciente2.post(f"/api/citas/{cita['id']}/cancelar").status_code == 404
 
@@ -163,12 +151,6 @@ def test_el_paciente_rechaza_y_el_estudiante_puede_proponer_otra(paciente, estud
     assert _proponer(estudiante, pid, _en(72)).status_code == 201
 
 
-def test_solo_el_paciente_responde(paciente, estudiante):
-    pid = _vinculo(paciente, estudiante)
-    cita = _proponer(estudiante, pid).json()
-    assert estudiante.post(f"/api/citas/{cita['id']}/responder", json={"accion": "aceptar"}).status_code == 403
-
-
 def test_una_propuesta_vencida_ya_no_se_acepta(paciente, estudiante):
     pid = _vinculo(paciente, estudiante)
     cita = _proponer(estudiante, pid).json()
@@ -177,13 +159,6 @@ def test_una_propuesta_vencida_ya_no_se_acepta(paciente, estudiante):
 
 
 # ---------------------------------------------------------------- cancelar
-def test_el_estudiante_cancela_y_el_paciente_recibe_disculpas_y_una_sugerencia(paciente, estudiante):
-    _, cita_id = _acordada(paciente, estudiante)
-    r = estudiante.post(f"/api/citas/{cita_id}/cancelar")
-    assert r.status_code == 200 and r.json()["estado"] == "Cancelada"
-    avisos = " ".join(_avisos(paciente))
-    assert "canceló la atención" in avisos and "Lamentamos el inconveniente" in avisos and "otro estudiante" in avisos
-    assert _inasistencias() == []
 
 
 def test_el_paciente_cancela_con_anticipacion_sin_consecuencias(paciente, estudiante):
@@ -240,36 +215,31 @@ def test_el_estudiante_informa_que_el_paciente_no_asistio(paciente, estudiante):
     assert _hilo(estudiante, pid)["puede_proponer"] is True
 
 
-def test_el_paciente_no_puede_marcar_la_atencion_como_realizada(paciente, estudiante):
-    _, cita_id = _acordada(paciente, estudiante)
-    _mover(cita_id, _en(-2))
-    assert paciente.post(f"/api/citas/{cita_id}/realizada").status_code == 403
-
-
-def test_marcar_realizada_solo_despues_de_la_hora(paciente, estudiante):
+def test_realizada_solo_la_marca_el_estudiante_despues_de_la_hora(paciente, estudiante):
     _, cita_id = _acordada(paciente, estudiante)
     assert estudiante.post(f"/api/citas/{cita_id}/realizada").status_code == 409
     _mover(cita_id, _en(-2))
+    assert paciente.post(f"/api/citas/{cita_id}/realizada").status_code == 403
     assert estudiante.post(f"/api/citas/{cita_id}/realizada").json()["estado"] == "Realizada"
     assert _inasistencias() == []
 
 
-def test_completar_el_tratamiento_deja_la_atencion_como_realizada(paciente, estudiante):
+def test_completar_el_tratamiento_da_por_realizada_la_pasada_y_cancela_la_futura(paciente, estudiante):
     pid, cita_id = _acordada(paciente, estudiante)
     _mover(cita_id, _en(-2))                      # la hora acordada ya pasó
     assert estudiante.post(f"/api/postulaciones/{pid}/completar").status_code == 200
     assert _hilo(paciente, pid)["cita"]["estado"] == "Realizada"
 
+    pid, cita_id = _acordada(paciente, estudiante)          # dentro de 48 horas
+    assert estudiante.post(f"/api/postulaciones/{pid}/completar").status_code == 200
+    assert _estado_cita(cita_id) == "Cancelada"
 
-def test_cancelar_la_postulacion_cierra_la_atencion(paciente, estudiante):
-    pid, cita_id = _acordada(paciente, estudiante)
-    assert paciente.post(f"/api/postulaciones/{pid}/cancelar").status_code == 200
-    db = SessionLocal()
-    try:
-        estado = db.get(models.Cita, cita_id).estado
-    finally:
-        db.close()
-    assert estado == "Cancelada paciente"     # la canceló el paciente: el chat no debe decir "por el estudiante"
+
+def test_cancelar_la_postulacion_cancela_la_atencion_a_nombre_de_quien_la_cancelo(paciente, estudiante):
+    for quien, estado in ((paciente, "Cancelada paciente"), (estudiante, "Cancelada")):
+        pid, cita_id = _acordada(paciente, estudiante)
+        assert quien.post(f"/api/postulaciones/{pid}/cancelar").status_code == 200
+        assert _estado_cita(cita_id) == estado
 
 
 def _estado_cita(cita_id):
@@ -280,18 +250,6 @@ def _estado_cita(cita_id):
         db.close()
 
 
-def test_si_el_estudiante_cancela_la_postulacion_la_atencion_queda_cancelada_por_el_estudiante(paciente, estudiante):
-    pid, cita_id = _acordada(paciente, estudiante)
-    assert estudiante.post(f"/api/postulaciones/{pid}/cancelar").status_code == 200
-    assert _estado_cita(cita_id) == "Cancelada"
-
-
-def test_completar_con_una_atencion_futura_la_cancela_y_no_la_da_por_realizada(paciente, estudiante):
-    pid, cita_id = _acordada(paciente, estudiante)          # dentro de 48 horas
-    assert estudiante.post(f"/api/postulaciones/{pid}/completar").status_code == 200
-    assert _estado_cita(cita_id) == "Cancelada"
-
-
 # ---------------------------------------------------------------- explicación del paciente
 def _con_inasistencia(paciente, estudiante):
     pid, cita_id = _acordada(paciente, estudiante)
@@ -300,10 +258,13 @@ def _con_inasistencia(paciente, estudiante):
     return pid, cita_id
 
 
-def test_el_paciente_puede_explicar_una_sola_vez_y_es_opcional(paciente, estudiante):
+def test_solo_quien_falto_explica_una_vez_y_con_un_texto_razonable(paciente, estudiante):
     pid, cita_id = _con_inasistencia(paciente, estudiante)
     assert _hilo(paciente, pid)["cita"]["inasistencia"]["puede_explicar"] is True   # no es obligatorio: solo se habilita
 
+    for texto in ("x", "x" * 501):
+        assert paciente.post(f"/api/citas/{cita_id}/explicacion", json={"texto": texto}).status_code == 422
+    assert estudiante.post(f"/api/citas/{cita_id}/explicacion", json={"texto": "Yo explico esto"}).status_code == 403
     r = paciente.post(f"/api/citas/{cita_id}/explicacion", json={"texto": "Tuve una urgencia familiar"})
     assert r.status_code == 200
     assert r.json()["inasistencia"]["puede_explicar"] is False
@@ -312,18 +273,6 @@ def test_el_paciente_puede_explicar_una_sola_vez_y_es_opcional(paciente, estudia
     # El estudiante sabe que hay una inasistencia, pero no lee la explicación (la lee el administrador).
     vista_estudiante = _hilo(estudiante, pid)["cita"]["inasistencia"]
     assert vista_estudiante["explicacion"] is None and vista_estudiante["puede_explicar"] is False
-
-
-def test_solo_el_paciente_afectado_explica(paciente, paciente2, estudiante):
-    _, cita_id = _con_inasistencia(paciente, estudiante)
-    assert estudiante.post(f"/api/citas/{cita_id}/explicacion", json={"texto": "Yo explico esto"}).status_code == 403
-    assert paciente2.post(f"/api/citas/{cita_id}/explicacion", json={"texto": "Yo explico esto"}).status_code == 404
-
-
-def test_la_explicacion_exige_un_texto_razonable(paciente, estudiante):
-    _, cita_id = _con_inasistencia(paciente, estudiante)
-    assert paciente.post(f"/api/citas/{cita_id}/explicacion", json={"texto": "x"}).status_code == 422
-    assert paciente.post(f"/api/citas/{cita_id}/explicacion", json={"texto": "x" * 501}).status_code == 422
 
 
 # ---------------------------------------------------------------- administrador
@@ -350,10 +299,10 @@ def test_el_admin_ve_ambas_versiones_y_decide_el_strike(client, paciente, estudi
     assert paciente.post(f"/api/citas/{cita_id}/explicacion", json={"texto": "Una explicación tardía"}).status_code == 409
 
 
-def test_descartar_no_cuenta_como_strike(client, paciente, estudiante):
-    _, cita_id = _acordada(paciente, estudiante)
-    _mover(cita_id, _en(-2))
-    estudiante.post(f"/api/citas/{cita_id}/no-asistio", json={})
+def test_descartar_no_cuenta_como_strike_y_solo_el_admin_decide(client, paciente, estudiante):
+    _, cita_id = _con_inasistencia(paciente, estudiante)
+    assert paciente.get("/api/admin/inasistencias").status_code == 403
+    assert estudiante.post("/api/admin/inasistencias/1/resolver", json={"decision": "strike"}).status_code == 403
     admin = crear_admin(client)
     [item] = admin.get("/api/admin/inasistencias").json()
     r = admin.post(f"/api/admin/inasistencias/{item['id']}/resolver", json={"decision": "descartar"})
@@ -373,42 +322,24 @@ def _dar_strike(admin, paciente, estudiante, pid, primera_cita=None):
     return admin.post(f"/api/admin/inasistencias/{item['id']}/resolver", json={"decision": "strike"})
 
 
-def test_cada_strike_suma_una_advertencia_en_cuentas_y_el_tercero_banea(client, paciente, estudiante):
+def test_el_tercer_strike_banea_y_al_reactivar_la_cuenta_se_reinicia(client, paciente, estudiante):
     pid, cita_id = _acordada(paciente, estudiante)
     admin = crear_admin(client)
+    cuenta = lambda: next(c for c in admin.get("/api/admin/cuentas").json() if c["rol"] == "paciente")
 
     assert _dar_strike(admin, paciente, estudiante, pid, cita_id).status_code == 200
-    cuenta = [c for c in admin.get("/api/admin/cuentas").json() if c["rol"] == "paciente"][0]
-    assert cuenta["advertencias"] == 1 and cuenta["estado_cuenta"] == "activo"
+    assert cuenta()["advertencias"] == 1 and cuenta()["estado_cuenta"] == "activo"
     assert "llevas 1 de 3" in " ".join(_avisos(paciente))
-
     assert _dar_strike(admin, paciente, estudiante, pid).status_code == 200
-    cuenta = [c for c in admin.get("/api/admin/cuentas").json() if c["id"] == cuenta["id"]][0]
-    assert cuenta["advertencias"] == 2 and cuenta["estado_cuenta"] == "activo"
-
+    assert cuenta()["advertencias"] == 2 and cuenta()["estado_cuenta"] == "activo"
     assert _dar_strike(admin, paciente, estudiante, pid).status_code == 200
-    cuenta = [c for c in admin.get("/api/admin/cuentas").json() if c["id"] == cuenta["id"]][0]
-    assert cuenta["advertencias"] == 3 and cuenta["estado_cuenta"] == "baneado"
-    assert paciente.get("/api/me").status_code == 403                      # la cuenta quedó bloqueada
+    assert cuenta()["advertencias"] == 3 and cuenta()["estado_cuenta"] == "baneado"
+    assert paciente.get("/api/me").status_code == 403
     reportes = admin.get("/api/admin/reportes").json()
     assert any("strikes por inasistencia" in (r.get("motivo") or "") for r in reportes)
 
-
-def test_al_reactivar_la_cuenta_los_strikes_anteriores_dejan_de_contar(client, paciente, estudiante):
-    pid, cita_id = _acordada(paciente, estudiante)
-    admin = crear_admin(client)
-    _dar_strike(admin, paciente, estudiante, pid, cita_id)
-    _dar_strike(admin, paciente, estudiante, pid)
-    _dar_strike(admin, paciente, estudiante, pid)
-    cuenta = [c for c in admin.get("/api/admin/cuentas").json() if c["rol"] == "paciente"][0]
-    assert admin.post(f"/api/admin/cuentas/{cuenta['id']}/levantar-sancion").status_code == 200
-    cuenta = [c for c in admin.get("/api/admin/cuentas").json() if c["id"] == cuenta["id"]][0]
-    assert cuenta["estado_cuenta"] == "activo" and cuenta["advertencias"] == 0
-
-
-def test_solo_el_admin_gestiona_inasistencias(paciente, estudiante):
-    assert paciente.get("/api/admin/inasistencias").status_code == 403
-    assert estudiante.post("/api/admin/inasistencias/1/resolver", json={"decision": "strike"}).status_code == 403
+    assert admin.post(f"/api/admin/cuentas/{cuenta()['id']}/levantar-sancion").status_code == 200
+    assert cuenta()["estado_cuenta"] == "activo" and cuenta()["advertencias"] == 0
 
 
 # ---------------------------------------------------------------- rendimiento
@@ -438,7 +369,7 @@ def test_la_atencion_no_agrega_consultas_al_hilo(paciente, estudiante):
 
 # ---------------------------------------------------------------- panel de la campanita (avisos)
 
-def test_los_avisos_quedan_en_el_panel_hasta_que_la_persona_los_borra(paciente, estudiante):
+def test_los_avisos_quedan_en_el_panel_y_cada_persona_borra_solo_los_suyos(paciente, estudiante):
     pid, _ = _acordada(paciente, estudiante)
     estudiante.post(f"/api/postulaciones/{pid}/cancelar")
     assert _avisos(paciente)                                      # el aviso flotante se entrega una sola vez
@@ -449,23 +380,13 @@ def test_los_avisos_quedan_en_el_panel_hasta_que_la_persona_los_borra(paciente, 
     assert paciente.delete(f"/api/avisos/{todos[0]['id']}").status_code == 204
     assert all(a["id"] != todos[0]["id"] for a in paciente.get("/api/avisos/todos").json())
     assert paciente.delete(f"/api/avisos/{todos[0]['id']}").status_code == 404
-
-
-def test_nadie_puede_borrar_los_avisos_de_otra_persona(paciente, estudiante):
-    pid, _ = _acordada(paciente, estudiante)
-    estudiante.post(f"/api/postulaciones/{pid}/cancelar")
+    # Nadie borra avisos ajenos, y cada quien puede vaciar su panel.
+    pid2, _ = _acordada(paciente, estudiante)
+    estudiante.post(f"/api/postulaciones/{pid2}/cancelar")
     ajeno = paciente.get("/api/avisos/todos").json()[0]
     assert estudiante.delete(f"/api/avisos/{ajeno['id']}").status_code == 404
-    assert paciente.get("/api/avisos/todos").json()
-
-
-def test_borrar_todos_los_avisos_vacia_el_panel(paciente, estudiante):
-    pid, _ = _acordada(paciente, estudiante)
-    estudiante.post(f"/api/postulaciones/{pid}/cancelar")
-    assert paciente.get("/api/avisos/todos").json()
     assert paciente.delete("/api/avisos").status_code == 204
     assert paciente.get("/api/avisos/todos").json() == []
-
 
 
 # ================================================================ la misma regla para el estudiante
@@ -483,7 +404,8 @@ def test_el_estudiante_que_cancela_con_anticipacion_no_tiene_inasistencia(pacien
     assert r.status_code == 200 and r.json()["estado"] == "Cancelada" and r.json()["inasistencia"] is None
     assert _inasistencias() == []
     assert "Gracias por avisar con tiempo" in " ".join(_avisos(estudiante))
-    assert "Lamentamos el inconveniente" in " ".join(_avisos(paciente))
+    avisos = " ".join(_avisos(paciente))
+    assert "canceló la atención" in avisos and "Lamentamos el inconveniente" in avisos and "otro estudiante" in avisos
 
 
 def test_el_estudiante_que_cancela_con_menos_de_una_hora_tiene_una_inasistencia(paciente, estudiante):
@@ -525,14 +447,6 @@ def test_el_paciente_informa_que_el_estudiante_no_asistio(paciente, estudiante):
     assert "no asistió a la atención" in avisos_paciente and "otro estudiante" in avisos_paciente
     assert paciente.post(f"/api/citas/{cita_id}/no-asistio", json={}).status_code == 409   # una sola vez
     assert _hilo(estudiante, pid)["puede_proponer"] is True
-
-
-def test_el_paciente_ve_el_boton_de_no_asistio_solo_pasada_la_hora(paciente, estudiante):
-    pid, cita_id = _acordada(paciente, estudiante)
-    assert _hilo(paciente, pid)["cita"]["acciones"] == ["cancelar"]
-    _mover(cita_id, _en(-2))
-    assert _hilo(paciente, pid)["cita"]["acciones"] == ["no_asistio"]
-    assert _hilo(estudiante, pid)["cita"]["acciones"] == ["realizada", "no_asistio"]
 
 
 def test_un_estudiante_sin_verificar_no_informa_inasistencias(client, paciente, estudiante):

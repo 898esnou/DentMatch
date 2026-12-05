@@ -127,7 +127,7 @@ def test_validar_catalogo_rechaza_errores():
 
 
 # ------------------------------------------------------------------ puntajes de similitud
-def test_mejor_fila_y_frase_que_coincidio():
+def test_puntajes_de_similitud_frase_orden_umbral_y_nivel():
     ids = ["a", "a", "b"]
     datos = {"a": {"frases": ["primera", "segunda"]}, "b": {"frases": ["otra"]}}
     mejor = mejor_fila_por_procedimiento(np.array([0.2, 0.9, 0.5]), ids)
@@ -135,8 +135,6 @@ def test_mejor_fila_y_frase_que_coincidio():
     assert frase_de_la_fila(1, ids, datos) == "segunda"
     assert frase_de_la_fila(2, ids, datos) == "otra"
 
-
-def test_ordenar_por_procedimiento_usa_la_mejor_frase_y_el_umbral():
     ids = ["a", "a", "b", "c"]
     puntajes = np.array([0.6, 0.9, 0.8, 0.3])
     assert ordenar_por_procedimiento(puntajes, ids, top_k=3, umbral=0.0) == [("a", 0.9), ("b", 0.8), ("c", 0.3)]
@@ -144,50 +142,46 @@ def test_ordenar_por_procedimiento_usa_la_mejor_frase_y_el_umbral():
     assert ordenar_por_procedimiento(puntajes, ids, top_k=1, umbral=0.5) == [("a", 0.9)]
     assert ordenar_por_procedimiento(puntajes, ids, top_k=3, umbral=0.95) == []
 
-
-def test_niveles_de_coincidencia():
     assert nivel_coincidencia(0.95) == "alta"
     assert nivel_coincidencia(0.78) == "media"
     assert nivel_coincidencia(0.5) == "baja"
 
 
 # ------------------------------------------------------------------ urgencia
-@pytest.mark.parametrize("texto", [
-    "se me hinchó la cara y tengo fiebre",
-    "tengo la mejilla inflamada desde ayer",
-    "me salió pus en la encía",
-    "no puedo tragar ni abrir la boca",
-    "me pegué un golpe en la boca y se me soltó un diente",
-    "tengo un dolor insoportable en una muela",
-    "no para de sangrar después de sacarme la muela",
-])
-def test_detecta_senales_de_urgencia(texto):
-    assert detectar_urgencia(texto)
+def test_detecta_senales_de_urgencia():
+    fallan = [t for t in [
+        "se me hinchó la cara y tengo fiebre",
+        "tengo la mejilla inflamada desde ayer",
+        "me salió pus en la encía",
+        "no puedo tragar ni abrir la boca",
+        "me pegué un golpe en la boca y se me soltó un diente",
+        "tengo un dolor insoportable en una muela",
+        "no para de sangrar después de sacarme la muela",
+    ] if not detectar_urgencia(t)]
+    assert not fallan, fallan
 
 
-@pytest.mark.parametrize("texto", [
-    "quiero una limpieza dental barata",
-    "me sangran las encías y tengo sarro",
-    "se me quebró un diente al comer",
-    "me arde el diente cuando tomo agua fría",
-    "tengo la muela del juicio mala",
-    "hace mucho que no me reviso la boca",
-    "tengo las encías inflamadas y rojas",
-])
-def test_no_marca_urgencia_en_consultas_comunes(texto):
-    assert not detectar_urgencia(texto)
+def test_no_marca_urgencia_en_consultas_comunes():
+    fallan = [t for t in [
+        "quiero una limpieza dental barata",
+        "me sangran las encías y tengo sarro",
+        "se me quebró un diente al comer",
+        "me arde el diente cuando tomo agua fría",
+        "tengo la muela del juicio mala",
+        "hace mucho que no me reviso la boca",
+        "tengo las encías inflamadas y rojas",
+    ] if detectar_urgencia(t)]
+    assert not fallan, fallan
 
 
 # ------------------------------------------------------------------ puntaje de coincidencia
-def test_puntaje_de_ubicacion():
+def test_la_ubicacion_baja_con_la_distancia():
     assert puntaje_ubicacion("Recoleta", " recoleta ") == 1.0
     assert puntaje_ubicacion("Recoleta", "Ñuñoa") == 0.3  # a dos comunas (por Providencia o Santiago)
     assert puntaje_ubicacion("Recoleta", "Por definir") is None  # el estudiante aún no la completó
     assert puntaje_ubicacion(None, "Recoleta") is None
     assert puntaje_ubicacion("Ñuñoa", "nunoa") == 1.0  # ignora tildes y mayúsculas
 
-
-def test_la_ubicacion_baja_con_la_distancia():
     assert puntaje_ubicacion("Estación Central", "Estación Central") == 1.0
     assert puntaje_ubicacion("Estación Central", "Santiago") == 0.6      # vecinas
     assert puntaje_ubicacion("santiago", "estacion central") == 0.6      # en ambos sentidos
@@ -205,8 +199,13 @@ def test_la_ubicacion_baja_con_la_distancia():
     ]
     assert motivos_de_coincidencia("Endodoncia", 0.0, None) == ["Necesita pacientes de Endodoncia"]
 
+    assert motivos_de_coincidencia("Endodoncia", 1.0, 1.0) == [
+        "Necesita pacientes de Endodoncia", "Atiende en tu comuna", "Su disponibilidad coincide con la tuya",
+    ]
+    assert motivos_de_coincidencia("Endodoncia", 0.0, None) == ["Necesita pacientes de Endodoncia"]
 
-def test_interpretar_disponibilidad():
+
+def test_la_disponibilidad_se_interpreta_y_se_puntua():
     dias, turnos = interpretar_disponibilidad("Lunes a viernes por la tarde")
     assert dias == {"lunes", "martes", "miercoles", "jueves", "viernes"} and turnos == {"tarde"}
     assert interpretar_disponibilidad("martes y jueves por la mañana") == ({"martes", "jueves"}, {"manana"})
@@ -217,8 +216,6 @@ def test_interpretar_disponibilidad():
     assert interpretar_disponibilidad("") == (set(), set())
     assert interpretar_disponibilidad(None) == (set(), set())
 
-
-def test_puntaje_de_disponibilidad():
     # 1 de los 5 días del paciente coincide (0.2) y el turno coincide (1.0): promedio 0.6
     assert puntaje_disponibilidad("lunes a viernes por la tarde", "martes por la tarde") == pytest.approx(0.6)
     assert puntaje_disponibilidad("lunes", "martes") == 0.0
@@ -227,15 +224,13 @@ def test_puntaje_de_disponibilidad():
     assert puntaje_disponibilidad("lunes", "") is None
 
 
-def test_puntaje_de_procedimiento_se_lleva_a_cero_uno():
+def test_puntaje_del_procedimiento_puntaje_final_y_orden():
     assert puntaje_procedimiento(0.70, 0.75) == 0.0                              # no se parece
     assert puntaje_procedimiento(0.75, 0.75) == pytest.approx(0.7)               # recién pasa el umbral
     assert puntaje_procedimiento(0.785, 0.75) == pytest.approx(0.85)             # a mitad de camino
     assert puntaje_procedimiento(0.82, 0.75) == 1.0                              # coincidencia "alta": completa
     assert puntaje_procedimiento(0.95, 0.75) == 1.0
 
-
-def test_puntaje_final_y_orden():
     assert calcular_puntaje(1.0, 1.0, 1.0) == 100
     assert calcular_puntaje(0.0, 0.0, 0.0) == 0
     assert calcular_puntaje(1.0, None, None) == 91            # lo que falta cuenta como casi neutro (0.8)
@@ -243,13 +238,6 @@ def test_puntaje_final_y_orden():
     desconocido = calcular_puntaje(0.6, None, None)
     distinto = calcular_puntaje(0.6, 0.0, 0.0)
     assert coincide > desconocido > distinto
-
-
-def test_motivos_de_coincidencia():
-    assert motivos_de_coincidencia("Endodoncia", 1.0, 1.0) == [
-        "Necesita pacientes de Endodoncia", "Atiende en tu comuna", "Su disponibilidad coincide con la tuya",
-    ]
-    assert motivos_de_coincidencia("Endodoncia", 0.0, None) == ["Necesita pacientes de Endodoncia"]
 
 
 def test_paginar():
@@ -262,22 +250,24 @@ def test_paginar():
 
 
 # ------------------------------------------------------------------ endpoint /api/busqueda
-def test_la_consulta_exige_ser_paciente(client, estudiante, falsa_busqueda):
+def test_la_consulta_exige_ser_paciente_y_un_texto_suficiente(client, estudiante, falsa_busqueda, paciente):
     assert client.post("/api/busqueda", json={"texto": "quiero una limpieza"}).status_code == 401
     assert estudiante.post("/api/busqueda", json={"texto": "quiero una limpieza"}).status_code == 403
 
-
-def test_texto_demasiado_corto(paciente, falsa_busqueda):
     assert paciente.post("/api/busqueda", json={"texto": "ab"}).status_code == 422
     assert falsa_busqueda["consultas"] == []  # ni siquiera llega al buscador
 
 
-def test_sin_coincidencia_explica_que_hacer(paciente, falsa_busqueda):
+def test_sin_coincidencia_o_con_coincidencia_media_se_explica_que_hacer(paciente, falsa_busqueda):
     falsa_busqueda["resultado"] = []
     r = paciente.post("/api/busqueda", json={"texto": "quiero comprar una pizza"}).json()
     assert r["procedimientos"] == [] and r["estudiantes"] == []
     assert r["mensaje"] == router_busqueda.MENSAJE_SIN_COINCIDENCIA
     assert r["aviso_urgencia"] is None
+
+    falsa_busqueda["resultado"] = [una_coincidencia(puntaje=0.78, nivel="media")]
+    r = paciente.post("/api/busqueda", json={"texto": "me duele algo en la boca"}).json()
+    assert r["mensaje"] == router_busqueda.MENSAJE_COINCIDENCIA_MEDIA
 
 
 def test_coincidencia_alta_muestra_la_frase_y_estudiantes(paciente, falsa_busqueda):
@@ -290,12 +280,6 @@ def test_coincidencia_alta_muestra_la_frase_y_estudiantes(paciente, falsa_busque
     e = r["estudiantes"][0]
     assert 0 <= e["puntaje"] <= 100 and "Necesita pacientes de Limpieza y Prevención" in e["motivos"]
     assert "correo" not in e and "rut" not in e                  # no se expone nada sensible
-
-
-def test_coincidencia_media_pide_hablar_con_el_estudiante(paciente, falsa_busqueda):
-    falsa_busqueda["resultado"] = [una_coincidencia(puntaje=0.78, nivel="media")]
-    r = paciente.post("/api/busqueda", json={"texto": "me duele algo en la boca"}).json()
-    assert r["mensaje"] == router_busqueda.MENSAJE_COINCIDENCIA_MEDIA
 
 
 def test_solo_aparecen_estudiantes_verificados_con_cupo_en_el_area(paciente, falsa_busqueda):
@@ -348,8 +332,6 @@ def test_limite_de_consultas_por_minuto(paciente, falsa_busqueda):
         assert paciente.post("/api/busqueda", json={"texto": "quiero una limpieza"}).status_code == 200
     assert paciente.post("/api/busqueda", json={"texto": "quiero una limpieza"}).status_code == 429
 
-
-def test_limite_con_reloj_simulado():
     historial = defaultdict(deque)
     for _ in range(3):
         router_busqueda.verificar_limite(7, ahora=100.0, historial=historial, maximo=3)
@@ -359,7 +341,7 @@ def test_limite_con_reloj_simulado():
 
 
 # ------------------------------------------------------------------ opiniones ("¿Te sirvió?")
-def test_la_opinion_se_guarda_sin_texto_ni_usuario(paciente):
+def test_la_opinion_se_guarda_sin_texto_ni_usuario_y_se_valida(paciente, estudiante):
     r = paciente.post("/api/busqueda/retroalimentacion",
                       json={"util": True, "procedimiento_id": "limpieza", "coincidencia": "alta"})
     assert r.status_code == 201
@@ -373,8 +355,6 @@ def test_la_opinion_se_guarda_sin_texto_ni_usuario(paciente):
     finally:
         db.close()
 
-
-def test_opinion_con_procedimiento_desconocido_o_rol_incorrecto(paciente, estudiante):
     assert paciente.post("/api/busqueda/retroalimentacion",
                          json={"util": True, "procedimiento_id": "inventado"}).status_code == 422
     assert paciente.post("/api/busqueda/retroalimentacion",
@@ -422,21 +402,14 @@ def test_el_indice_usa_el_cache_sin_llamar_a_la_api(monkeypatch, tmp_path):
     assert ids == ids_esperados and vectores.shape[0] == len(ids_esperados)
 
 
-def test_en_vercel_sin_cache_falla_con_un_mensaje_claro(monkeypatch, tmp_path):
+def test_en_vercel_sin_cache_o_con_uno_desactualizado_falla_claro_y_no_lo_reconstruye(monkeypatch, tmp_path):
     monkeypatch.setenv("VERCEL", "1")
-    monkeypatch.setattr(bs, "RUTA_CACHE", tmp_path / "no_existe.npz")
     monkeypatch.setattr(bs, "embeber", _api_prohibida)  # no debe intentar construirlo
-    with pytest.raises(BuscadorNoDisponible, match="construir_cache"):
-        bs.construir_indice()
-
-
-def test_en_vercel_un_cache_desactualizado_tampoco_se_reconstruye(monkeypatch, tmp_path):
     _guardar_cache(tmp_path / "viejo.npz", "hash-de-otra-version-del-json")
-    monkeypatch.setenv("VERCEL", "1")
-    monkeypatch.setattr(bs, "RUTA_CACHE", tmp_path / "viejo.npz")
-    monkeypatch.setattr(bs, "embeber", _api_prohibida)
-    with pytest.raises(BuscadorNoDisponible):
-        bs.construir_indice()
+    for nombre in ("no_existe.npz", "viejo.npz"):
+        monkeypatch.setattr(bs, "RUTA_CACHE", tmp_path / nombre)
+        with pytest.raises(BuscadorNoDisponible, match="construir_cache"):
+            bs.construir_indice()
 
 
 def test_un_disco_de_solo_lectura_no_rompe_la_busqueda(monkeypatch, tmp_path):

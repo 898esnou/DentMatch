@@ -14,6 +14,7 @@ tabla que ya existe; un cambio de columnas necesita un script en migraciones/):
 - búsqueda semántica:     retroalimentacion_busqueda
 - datos del paciente:     respuestas_nota (lo que responde a la nota de la atención; la IA no la lee)
 - publicaciones:          reportes_publicacion (estudiantes que reportan solicitudes de pacientes)
+- seguridad:              intentos_login (contraseñas erróneas seguidas por correo)
 """
 from sqlalchemy import (
     DDL, Boolean, CheckConstraint, Column, Date, ForeignKey, Integer, String, Text,
@@ -417,9 +418,22 @@ class ReportePublicacion(Base):
     reportante = relationship("Usuario", foreign_keys=[reportante_id])
 
 
-# En Supabase, una tabla del esquema público sin RLS se puede leer con la clave pública de la API. Esta guarda datos
-# personales: se activa RLS al crearla (sin políticas, solo entra el backend, que se conecta directo a Postgres).
-for _tabla in (RespuestaNota.__table__, ReportePublicacion.__table__):
+class IntentoLogin(Base):
+    """
+    Contraseñas erróneas seguidas de un correo (exista o no la cuenta). Se guarda en la base porque en Vercel la
+    memoria no se comparte entre peticiones. Reglas en app/limite_login.py.
+    """
+    __tablename__ = "intentos_login"
+
+    correo = Column(String(150), primary_key=True)
+    fallos = Column(Integer, nullable=False, default=0)
+    ultimo = Column(TIMESTAMP, nullable=False, index=True)
+    bloqueado_hasta = Column(TIMESTAMP)
+
+
+# En Supabase, una tabla del esquema público sin RLS se puede leer con la clave pública de la API. Estas guardan datos
+# personales: se activa RLS al crearlas (sin políticas, solo entra el backend, que se conecta directo a Postgres).
+for _tabla in (RespuestaNota.__table__, ReportePublicacion.__table__, IntentoLogin.__table__):
     event.listen(
         _tabla, "after_create",
         DDL(f"ALTER TABLE {_tabla.name} ENABLE ROW LEVEL SECURITY").execute_if(dialect="postgresql"),

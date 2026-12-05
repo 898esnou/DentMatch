@@ -9,12 +9,12 @@
    No depende de ningún otro archivo.
    ========================================================================= */
 
-// Evita que texto con símbolos como < > rompa el HTML (o inyecte código): todo
-// dato que venga de la API o del usuario pasa por aquí antes de ir a innerHTML.
+// Evita que un texto rompa el HTML (o inyecte código): todo dato que venga de la API o del usuario pasa
+// por aquí antes de ir a innerHTML. Las comillas también se escapan porque se usa dentro de atributos.
+const ENTIDADES_HTML = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
 function esc(texto) {
-  const div = document.createElement("div");
-  div.textContent = texto;
-  return div.innerHTML;
+  return String(texto ?? "").replace(/[&<>"']/g, (c) => ENTIDADES_HTML[c]);
 }
 
 /** Mensaje flotante que desaparece solo. */

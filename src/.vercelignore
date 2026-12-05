@@ -3,7 +3,6 @@ tests/
 scripts/
 migraciones/
 postman/
-pruebas/
 uploads/
 venv/
 .pytest_cache/

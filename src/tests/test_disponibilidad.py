@@ -12,30 +12,23 @@ ESTUDIANTE_MANANA = "lunes a viernes desde 9 AM hasta las 13 PM aprox"
 
 
 # ---------------------------------------------------------------- lectura de horas
-@pytest.mark.parametrize("texto, turnos", [
-    (ESTUDIANTE_MANANA, {"manana"}),                 # "13 PM" no convierte la mañana en tarde
-    ("martes de 14 a 18", {"tarde"}),
-    ("de 2 a 6 pm", {"tarde"}),                      # el pm vale para las dos horas
-    ("desde las 15:00 hasta las 19:00", {"tarde"}),
-    ("9:00 - 13:00", {"manana"}),
-    ("entre las 10 y las 13", {"manana"}),
-    ("de 8 a 20", {"manana", "tarde"}),
-    ("de 12 a 16", {"tarde"}),                       # 12 a 13 es la hora de almuerzo: no cuenta
-    ("de 11 a 15", {"tarde"}),
-    ("de 20 a 23", {"noche"}),
-    ("jueves por la tarde", {"tarde"}),
-    ("martes y jueves por la mañana", {"manana"}),
-])
-def test_los_turnos_se_leen_de_las_horas(texto, turnos):
-    assert interpretar_disponibilidad(texto)[1] == turnos
-
-
-def test_las_horas_no_cambian_los_dias():
-    dias, _ = interpretar_disponibilidad(ESTUDIANTE_MANANA)
-    assert dias == {"lunes", "martes", "miercoles", "jueves", "viernes"}
-
-
-def test_numeros_que_no_son_horas_no_se_leen_como_horario():
+def test_los_turnos_se_leen_de_las_horas_sin_confundir_dias_ni_otros_numeros():
+    for texto, turnos in [
+        (ESTUDIANTE_MANANA, {"manana"}),                 # "13 PM" no convierte la mañana en tarde
+        ("martes de 14 a 18", {"tarde"}),
+        ("de 2 a 6 pm", {"tarde"}),                      # el pm vale para las dos horas
+        ("desde las 15:00 hasta las 19:00", {"tarde"}),
+        ("9:00 - 13:00", {"manana"}),
+        ("entre las 10 y las 13", {"manana"}),
+        ("de 8 a 20", {"manana", "tarde"}),
+        ("de 12 a 16", {"tarde"}),                       # 12 a 13 es la hora de almuerzo: no cuenta
+        ("de 11 a 15", {"tarde"}),
+        ("de 20 a 23", {"noche"}),
+        ("jueves por la tarde", {"tarde"}),
+        ("martes y jueves por la mañana", {"manana"}),
+    ]:
+        assert interpretar_disponibilidad(texto)[1] == turnos, texto
+    assert interpretar_disponibilidad(ESTUDIANTE_MANANA)[0] == {"lunes", "martes", "miercoles", "jueves", "viernes"}
     assert interpretar_disponibilidad("de 2 a 30 veces")[1] == set()
 
 
@@ -53,17 +46,14 @@ def test_si_coincide_no_hay_desajuste_y_el_motivo_aparece():
     assert "Su disponibilidad coincide con la tuya" in motivos_de_coincidencia("Endodoncia", 1.0, 1.0)
 
 
-@pytest.mark.parametrize("paciente, estudiante, esperado", [
-    ("lunes por la tarde", "martes por la tarde", "Atiende martes; tú indicaste lunes"),
-    ("lunes por la mañana", "martes por la tarde", "Sus días y su horario no coinciden con los tuyos"),
-    ("lunes, miércoles y viernes", "martes y jueves", "Atiende martes y jueves; tú indicaste lunes, miércoles y viernes"),
-    ("lunes a viernes por la tarde", "martes por la tarde", "Su disponibilidad coincide solo en parte con la tuya"),
-])
-def test_explica_por_que_no_coincide(paciente, estudiante, esperado):
-    assert explicar_desajuste_disponibilidad(paciente, estudiante) == esperado
-
-
-def test_sin_datos_no_se_explica_nada():
+def test_explica_por_que_no_coincide_y_calla_si_faltan_datos():
+    for paciente, estudiante, esperado in [
+        ("lunes por la tarde", "martes por la tarde", "Atiende martes; tú indicaste lunes"),
+        ("lunes por la mañana", "martes por la tarde", "Sus días y su horario no coinciden con los tuyos"),
+        ("lunes, miércoles y viernes", "martes y jueves", "Atiende martes y jueves; tú indicaste lunes, miércoles y viernes"),
+        ("lunes a viernes por la tarde", "martes por la tarde", "Su disponibilidad coincide solo en parte con la tuya"),
+    ]:
+        assert explicar_desajuste_disponibilidad(paciente, estudiante) == esperado
     assert explicar_desajuste_disponibilidad(None, "martes por la tarde") is None
     assert explicar_desajuste_disponibilidad("martes", "") is None
 
@@ -73,19 +63,13 @@ from tests.conftest import SOLICITUD  # noqa: E402
 from tests.test_busqueda import crear_estudiante, falsa_busqueda, limpiar_limitadores  # noqa: E402,F401
 
 
-def test_la_busqueda_muestra_el_desajuste_al_final_de_los_motivos(paciente, falsa_busqueda):
-    paciente.put("/api/perfil/paciente", json={"comuna": "Recoleta", "disponibilidad": "jueves por la tarde"})
+def test_la_busqueda_muestra_el_desajuste_solo_cuando_no_coinciden(paciente, falsa_busqueda):
     crear_estudiante(1, comuna="Recoleta", disponibilidad=ESTUDIANTE_MANANA)
-    estudiante = paciente.post("/api/busqueda", json={"texto": "quiero limpiarme los dientes"}).json()["estudiantes"][0]
-    assert estudiante["desajustes"] == ["Atiende en la mañana; tú indicaste la tarde"]
-    assert "Su disponibilidad coincide con la tuya" not in estudiante["motivos"]
-
-
-def test_si_la_disponibilidad_coincide_no_hay_desajustes(paciente, falsa_busqueda):
-    paciente.put("/api/perfil/paciente", json={"comuna": "Recoleta", "disponibilidad": "jueves por la mañana"})
-    crear_estudiante(1, comuna="Recoleta", disponibilidad=ESTUDIANTE_MANANA)
-    estudiante = paciente.post("/api/busqueda", json={"texto": "quiero limpiarme los dientes"}).json()["estudiantes"][0]
-    assert estudiante["desajustes"] == [] and "Su disponibilidad coincide con la tuya" in estudiante["motivos"]
+    for turno, desajustes in (("tarde", ["Atiende en la mañana; tú indicaste la tarde"]), ("mañana", [])):
+        paciente.put("/api/perfil/paciente", json={"comuna": "Recoleta", "disponibilidad": f"jueves por la {turno}"})
+        e = paciente.post("/api/busqueda", json={"texto": "quiero limpiarme los dientes"}).json()["estudiantes"][0]
+        assert e["desajustes"] == desajustes
+        assert ("Su disponibilidad coincide con la tuya" in e["motivos"]) is (not desajustes)
 
 
 def test_la_lista_de_estudiantes_tambien_explica_el_desajuste(paciente):
@@ -99,24 +83,18 @@ def test_la_lista_de_estudiantes_tambien_explica_el_desajuste(paciente):
 from app.matching import calcular_puntaje  # noqa: E402
 
 
-def test_con_todo_en_orden_se_llega_al_cien():
+def test_pesa_mas_el_tratamiento_luego_el_horario_y_al_final_la_comuna():
     assert calcular_puntaje(1.0, 1.0, 1.0) == 100            # tratamiento, comuna y horario iguales
 
-
-def test_el_orden_de_importancia_es_tratamiento_luego_horario_luego_comuna():
     sin_tratamiento = calcular_puntaje(0.0, 1.0, 1.0)         # lo demás perfecto, otro tratamiento
     sin_horario = calcular_puntaje(1.0, 1.0, 0.0)             # ningún horario en común
     sin_comuna = calcular_puntaje(1.0, 0.0, 1.0)              # muy lejos
     assert sin_tratamiento < sin_horario < sin_comuna < 100
     assert sin_tratamiento < 50                               # sin el tratamiento baja de forma notoria
 
-
-def test_la_comuna_resta_poco_y_resta_mas_mientras_mas_lejos():
     misma, vecina, dos, lejos = (calcular_puntaje(1.0, u, 1.0) for u in (1.0, 0.6, 0.3, 0.0))
     assert misma == 100 and misma > vecina > dos > lejos
     assert dos >= 85 and vecina >= 90 and lejos >= 80          # ej.: Renca y Estación Central (dos comunas): 86
 
-
-def test_un_horario_parcial_resta_menos_que_uno_sin_nada_en_comun():
     completo, parcial, ninguno = (calcular_puntaje(1.0, 1.0, d) for d in (1.0, 0.5, 0.0))
     assert completo > parcial > ninguno and completo - parcial <= 13

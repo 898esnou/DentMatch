@@ -38,7 +38,7 @@ def test_solo_el_admin_entra_a_la_moderacion(paciente, estudiante):
 
 
 # ---------------------------------------------------------------- bandeja y detalle
-def test_bandeja_pone_primero_los_automaticos_y_el_detalle_trae_la_evidencia(client, paciente, estudiante):
+def test_la_bandeja_el_detalle_y_el_resumen(client, paciente, estudiante):
     admin = _crear_admin(client)
     pid = _vinculo(paciente, estudiante)
     _reportar(paciente, pid, otro=estudiante)   # reporte de una persona contra el estudiante
@@ -60,15 +60,9 @@ def test_bandeja_pone_primero_los_automaticos_y_el_detalle_trae_la_evidencia(cli
     assert admin.get("/api/admin/reportes/9999").status_code == 404
     assert admin.get("/api/admin/reportes?estado=Otro").status_code == 422
     assert admin.get("/api/admin/reportes?estado=Resuelto").json() == []
-
-
-def test_resumen(client, paciente, estudiante):
-    admin = _crear_admin(client)
-    pid = _vinculo(paciente, estudiante)
-    _banear_por_insultos(estudiante, pid)
-    r = admin.get("/api/admin/resumen").json()
-    assert r["reportes_pendientes"] == 1 and r["reportes_automaticos_pendientes"] == 1
-    assert r["cuentas_baneadas"] == 1 and r["cuentas_suspendidas"] == 0 and r["reportes_resueltos_30d"] == 0
+    resumen = admin.get("/api/admin/resumen").json()
+    assert resumen["reportes_pendientes"] == 2 and resumen["reportes_automaticos_pendientes"] == 1
+    assert resumen["cuentas_baneadas"] == 1 and resumen["cuentas_suspendidas"] == 0 and resumen["reportes_resueltos_30d"] == 0
 
 
 # ---------------------------------------------------------------- decisiones
@@ -153,7 +147,7 @@ def crear_sesion_de(client, correo):
     return Sesion(client, 0, {"Authorization": f"Bearer {token}"}, correo)
 
 
-def test_descartar_un_reporte_de_persona_no_toca_la_cuenta(client, paciente, estudiante):
+def test_descartar_un_reporte_no_toca_la_cuenta_y_no_se_resuelve_dos_veces(client, paciente, estudiante):
     admin = _crear_admin(client)
     pid = _vinculo(paciente, estudiante)
     rid = _reportar(paciente, pid)
@@ -162,13 +156,6 @@ def test_descartar_un_reporte_de_persona_no_toca_la_cuenta(client, paciente, est
     assert _login(client, "est@test.cl").status_code == 200
     avisos = [a["texto"] for a in paciente.get("/api/avisos").json()]
     assert any("no encontramos un incumplimiento" in a for a in avisos)
-
-
-def test_un_reporte_resuelto_no_se_resuelve_dos_veces(client, paciente, estudiante):
-    admin = _crear_admin(client)
-    pid = _vinculo(paciente, estudiante)
-    rid = _reportar(paciente, pid)
-    assert admin.post(f"/api/admin/reportes/{rid}/resolver", json={"decision": "descartar"}).status_code == 200
     assert admin.post(f"/api/admin/reportes/{rid}/resolver", json={"decision": "baneo"}).status_code == 409
     assert admin.post(f"/api/admin/reportes/{rid}/resolver", json={"decision": "otra"}).status_code == 422
     assert admin.get("/api/admin/reportes").json() == []
@@ -203,9 +190,3 @@ def test_la_pagina_del_panel_se_sirve_y_el_admin_inicia_sesion(client):
     _crear_admin(client)
     login = _login(client, "admin@test.cl")
     assert login.status_code == 200 and login.json()["rol"] == "admin"   # el login devuelve el rol para redirigir
-
-
-def test_el_registro_publico_sigue_sin_crear_admins(client):
-    r = client.post("/api/registro", data={"nombre_completo": "Intruso Pérez", "rut": "11.111.111-1",
-                    "correo": "intruso@test.cl", "contrasena": "123456", "rol": "admin"})
-    assert r.status_code == 400 and r.json()["detail"] == "Rol inválido"

@@ -3,7 +3,8 @@ Rutas de autenticación:
 - POST /api/registro -> crea un usuario (estudiante o paciente). El documento
                         (RUT chileno o extranjero) debe ser válido; el paciente queda
                         habilitado de inmediato, el estudiante debe verificar su certificado.
-- POST /api/login    -> valida correo + contraseña y devuelve un token JWT
+- POST /api/login    -> valida correo + contraseña y devuelve un token JWT. Tres errores seguidos obligan a
+                        esperar 30 segundos (429, ver app/limite_login.py)
 - GET  /api/me       -> datos del usuario autenticado
 
 El correo no distingue mayúsculas: "Ana@Mail.cl" y "ana@mail.cl" son la misma cuenta.
@@ -15,7 +16,7 @@ from pydantic import EmailStr, TypeAdapter, ValidationError
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import limite_login, models, schemas
 from app.auth import LARGO_MAXIMO_CONTRASENA, create_access_token, get_current_user, hash_password, verify_password
 from app.database import get_db
 from app.documentos import TIPOS_DOCUMENTO, normalizar_documento, variantes_guardadas
@@ -119,16 +120,34 @@ def registrar_usuario(
     return nuevo_usuario
 
 
+def _debe_esperar(segundos: int) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail=f"Demasiados intentos. Espera {segundos} segundos antes de probar de nuevo.",
+        headers={"Retry-After": str(segundos)},
+    )
+
+
 @router.post("/login", response_model=schemas.TokenResponse)
 def login(datos: schemas.LoginRequest, db: Session = Depends(get_db)):
+    intentos = limite_login.tomar(db, datos.correo.strip().lower())
+    espera = limite_login.espera_restante(intentos)
+    if espera:
+        raise _debe_esperar(espera)
     usuario = buscar_por_correo(db, datos.correo)
 
     # Mensaje genérico a propósito: no revelar si falló el correo o la contraseña.
     if not usuario or not verify_password(datos.contrasena, usuario.contrasena_hash):
+        espera = limite_login.registrar_error(db, intentos)
+        db.commit()
+        if espera:
+            raise _debe_esperar(espera)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Correo o contraseña incorrectos",
         )
+    db.delete(intentos)            # entró bien: la cuenta de errores vuelve a cero
+    db.commit()
     verificar_cuenta(db, usuario)  # si está baneado o en time-out, se le explica
 
     token = create_access_token(data={"sub": str(usuario.id), "rol": usuario.rol})

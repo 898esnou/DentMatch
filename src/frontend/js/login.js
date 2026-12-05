@@ -66,8 +66,32 @@ function ocultarError() {
   cajaMensajeError.classList.add("oculto");
 }
 
+/* Tres contraseñas erróneas seguidas: el servidor pide esperar y aquí se muestra la cuenta regresiva. */
+let enEspera = false;
+
+function esperarParaReintentar(segundos) {
+  enEspera = true;
+  botonEnviar.disabled = true;
+  const termina = Date.now() + segundos * 1000;
+  const pintar = () => {
+    const faltan = Math.ceil((termina - Date.now()) / 1000);
+    if (faltan > 0) {
+      botonEnviar.textContent = `Espera ${faltan} s`;
+      mostrarError(`Demasiados intentos. Piénsala de nuevo: podrás probar en ${faltan} segundos.`);
+      setTimeout(pintar, 1000);
+    } else {
+      enEspera = false;
+      botonEnviar.disabled = false;
+      botonEnviar.textContent = "Iniciar sesión";
+      ocultarError();
+    }
+  };
+  pintar();
+}
+
 formulario.addEventListener("submit", async (evento) => {
   evento.preventDefault();
+  if (enEspera) return;
   ocultarError();
 
   const correo = document.getElementById("correo").value.trim();
@@ -93,6 +117,8 @@ formulario.addEventListener("submit", async (evento) => {
       const destino = DESTINO_TRAS_LOGIN[resultado.data.rol];
       if (destino) window.location.href = destino;
       else mostrarError("Este tipo de cuenta aún no tiene acceso disponible.");
+    } else if (resultado.espera) {
+      esperarParaReintentar(resultado.espera);
     } else if (typeof resultado.data.detail === "string" && /suspendida/i.test(resultado.data.detail)) {
       mostrarCuentaSuspendida(resultado.data.detail);   // cuenta sancionada por la moderación
     } else {
@@ -101,8 +127,10 @@ formulario.addEventListener("submit", async (evento) => {
   } catch (error) {
     mostrarError("No se pudo conectar con el servidor. ¿Está corriendo el backend?");
   } finally {
-    botonEnviar.disabled = false;
-    botonEnviar.textContent = "Iniciar sesión";
+    if (!enEspera) {
+      botonEnviar.disabled = false;
+      botonEnviar.textContent = "Iniciar sesión";
+    }
   }
 });
 

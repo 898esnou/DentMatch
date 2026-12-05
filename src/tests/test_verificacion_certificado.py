@@ -1,7 +1,6 @@
 """Lectura automática del certificado de alumno regular de la UNAB (QR)."""
 from datetime import date
 
-import pytest
 
 from app import verificacion_certificado as vc
 from app.verificacion_certificado import ResultadoVerificacion, evaluar_datos
@@ -22,42 +21,37 @@ def _evaluar(nombre="Monserrat Canales", documento="20923202-2", **cambios):
     return evaluar_datos({**DATOS, **cambios}, nombre, documento, HOY)
 
 
-def test_aprueba_cuando_todo_coincide():
+def test_aprueba_cuando_todo_coincide_en_el_semestre():
     assert _evaluar() == ResultadoVerificacion(True, fecha_emision=date(2026, 7, 20))
 
-
-def test_el_dia_de_emision_da_lo_mismo_dentro_del_semestre():
     # emitido el 1 o el 31 de julio: mismo semestre
     assert _evaluar(**{"FECHA EMISION": "01-07-2026"}).aprobada is True
     assert _evaluar(**{"FECHA EMISION": "31-08-2026"}).aprobada is True
 
+    assert _evaluar(nombre="Oportus Canales, Monserrat").aprobada is True
 
-def test_rechaza_otro_rut():
+
+def test_rechaza_con_el_motivo_correspondiente():
     r = _evaluar(documento="11111111-1")
     assert r.aprobada is False and "RUT" in r.motivo
+    for cambio, texto in [
+        ({"ESTADO": "NO ES ALUMNO"}, "alumno regular"),
+        ({"CARRERA": "UNAB1 - DERECHO"}, "Odontología"),
+        ({"FECHA EMISION": "30-06-2026"}, "semestre anterior"),
+        ({"FECHA EMISION": "15-01-2026"}, "semestre anterior"),
+        ({"FECHA EMISION": "20-10-2025"}, "semestre anterior"),  # mismo semestre (jul-dic) pero de otro año
+    ]:
+        r = _evaluar(**cambio)
+        assert r.aprobada is False and texto in r.motivo, cambio
 
 
-@pytest.mark.parametrize("cambio,texto", [
-    ({"ESTADO": "NO ES ALUMNO"}, "alumno regular"),
-    ({"CARRERA": "UNAB1 - DERECHO"}, "Odontología"),
-    ({"FECHA EMISION": "30-06-2026"}, "semestre anterior"),
-    ({"FECHA EMISION": "15-01-2026"}, "semestre anterior"),
-    ({"FECHA EMISION": "20-10-2025"}, "semestre anterior"),  # mismo semestre (jul-dic) pero de otro año
-])
-def test_rechaza_con_motivo(cambio, texto):
-    r = _evaluar(**cambio)
-    assert r.aprobada is False and texto in r.motivo
-
-
-def test_nombre_distinto_o_datos_ilegibles_van_a_revision_manual():
+def test_lo_dudoso_o_ilegible_va_a_revision_manual():
     assert _evaluar(nombre="Pepe Gómez") is None
     assert _evaluar(**{"FECHA EMISION": "pronto"}) is None
     assert _evaluar(**{"FECHA EMISION": "01-12-2026"}) is None  # fecha futura
     assert evaluar_datos({}, "Monserrat Canales", "20923202-2", HOY) is None
 
-
-def test_nombre_con_tildes_y_orden_distinto_coincide():
-    assert _evaluar(nombre="Oportus Canales, Monserrat").aprobada is True
+    assert vc.verificar_automaticamente(PDF_VALIDO, "application/pdf", "Ana Pérez", "11111111-1") is None
 
 
 def test_extrae_datos_de_la_pagina():
@@ -66,26 +60,20 @@ def test_extrae_datos_de_la_pagina():
     assert datos["FECHA EMISION"] == "20-07-2026" and datos["ESTADO"] == "ES ALUMNO"
 
 
-@pytest.mark.parametrize("qr", [
-    "http://127.0.0.1/qr.php?f=1&i=2",
-    "https://certificados.unab.cl.evil.com/qr.php?f=1&i=2",
-    "https://evil.com/qr.php?f=1&i=2",
-    "https://certificados.unab.cl/qr.php?f=1&i=../etc",
-    "https://certificados.unab.cl/qr.php",
-    "no es una url",
-])
-def test_ssrf_solo_se_acepta_el_dominio_oficial(qr):
-    assert vc._url_oficial(qr) is None
-
-
-def test_la_url_se_reconstruye_con_el_dominio_fijo():
+def test_ssrf_solo_se_acepta_el_dominio_oficial():
+    for qr in [
+        "http://127.0.0.1/qr.php?f=1&i=2",
+        "https://certificados.unab.cl.evil.com/qr.php?f=1&i=2",
+        "https://evil.com/qr.php?f=1&i=2",
+        "https://certificados.unab.cl/qr.php?f=1&i=../etc",
+        "https://certificados.unab.cl/qr.php",
+        "no es una url",
+    ]:
+        assert vc._url_oficial(qr) is None, qr
+    # la dirección válida se reconstruye con el dominio fijo
     assert vc._url_oficial("http://certificados.unab.cl/otra.php?f=3852350&i=209232022&x=1") == (
         "https://certificados.unab.cl/qr.php?f=3852350&i=209232022"
     )
-
-
-def test_sin_qr_legible_queda_para_revision_manual():
-    assert vc.verificar_automaticamente(PDF_VALIDO, "application/pdf", "Ana Pérez", "11111111-1") is None
 
 
 def test_flujo_completo_aprueba_y_activa(estudiante_nuevo, monkeypatch):
@@ -111,18 +99,15 @@ from app import models, vigencia  # noqa: E402
 from app.database import SessionLocal  # noqa: E402
 
 
-@pytest.mark.parametrize("emision,vence", [
-    (date(2026, 1, 1), date(2026, 6, 30)),
-    (date(2026, 1, 31), date(2026, 6, 30)),
-    (date(2026, 6, 30), date(2026, 6, 30)),
-    (date(2026, 7, 1), date(2026, 12, 31)),
-    (date(2026, 12, 31), date(2026, 12, 31)),
-])
-def test_fin_de_semestre(emision, vence):
-    assert vigencia.fin_de_semestre(emision) == vence
-
-
-def test_gracia_de_7_dias():
+def test_vigencia_hasta_fin_de_semestre_y_7_dias_de_gracia():
+    for emision, vence in [
+        (date(2026, 1, 1), date(2026, 6, 30)),
+        (date(2026, 1, 31), date(2026, 6, 30)),
+        (date(2026, 6, 30), date(2026, 6, 30)),
+        (date(2026, 7, 1), date(2026, 12, 31)),
+        (date(2026, 12, 31), date(2026, 12, 31)),
+    ]:
+        assert vigencia.fin_de_semestre(emision) == vence, emision
     v = vigencia.calcular(date(2026, 1, 20))
     assert v.vence_el == date(2026, 6, 30) and v.gracia_hasta == date(2026, 7, 7)
     assert not v.en_gracia(date(2026, 6, 30)) and not v.caducada(date(2026, 6, 30))
@@ -152,24 +137,17 @@ def _estado_en_db(usuario_id):
         db.close()
 
 
-def test_vence_pasada_la_gracia_y_no_antes(estudiante_nuevo):
+def test_vence_pasada_la_gracia_y_la_aprobacion_manual_no_vence(estudiante, estudiante_nuevo):
     _aprobar_certificado(estudiante_nuevo, date(2026, 1, 20))
     db = SessionLocal()
     try:
         assert vigencia.vencer_caducadas(db, date(2026, 7, 7)) == 0   # último día de gracia
         assert _estado_en_db(estudiante_nuevo.id) == "Activo"
         assert vigencia.vencer_caducadas(db, date(2026, 7, 8)) == 1
+        assert vigencia.vencer_caducadas(db, date(2030, 1, 1)) == 0   # sin certificado: no vence
     finally:
         db.close()
     assert _estado_en_db(estudiante_nuevo.id) == "No verificado"
-
-
-def test_aprobacion_manual_del_admin_sin_certificado_no_vence(estudiante):
-    db = SessionLocal()
-    try:
-        assert vigencia.vencer_caducadas(db, date(2030, 1, 1)) == 0
-    finally:
-        db.close()
     assert _estado_en_db(estudiante.id) == "Activo"
 
 

@@ -6,7 +6,9 @@ DentMatch es una plataforma web que conecta a estudiantes de Odontología que ne
 
 El **puntaje de coincidencia** (0 a 100) pesa, en este orden de importancia, el tratamiento (55 %), la disponibilidad horaria (25 %) y la comuna (20 %). Para llegar a 100 hacen falta tres cosas: que el tratamiento coincida con alta seguridad, que el estudiante cubra los días y turnos del paciente y que estén en la misma comuna. Una comuna distinta resta menos que un horario distinto, y resta menos mientras más cerca esté (ver `src/app/comunas.py`); si el tratamiento no coincide, el puntaje baja mucho. Un dato que falta cuenta como neutro, así no se castiga a nadie por no haberlo completado.
 
-Además incluye una búsqueda con IA que relaciona lo que escribe el paciente con procedimientos odontológicos, un puntaje de coincidencia entre pacientes y estudiantes, un chat de coordinación moderado automáticamente (reglas y IA), reportes de conducta y un panel de administración.
+Además incluye una búsqueda con IA que relaciona lo que escribe el paciente con procedimientos odontológicos, un puntaje de coincidencia entre pacientes y estudiantes, un chat de coordinación moderado automáticamente (reglas y IA), reportes de conversaciones y de publicaciones, y un panel de administración.
+
+Dentro del chat, el estudiante propone la atención (día, hora, lugar y una nota) y el paciente la acepta o rechaza y puede responder la nota. Quien cancela con menos de 1 hora de anticipación o no asiste queda con una inasistencia, que revisa un administrador.
 
 ## Integrantes
 - Benjamín Canales, Líder del Proyecto y Desarrollador Backend
@@ -17,16 +19,17 @@ Además incluye una búsqueda con IA que relaciona lo que escribe el paciente co
 - **Backend:** Python con FastAPI y SQLAlchemy
 - **Frontend:** HTML, CSS y JavaScript (lo sirve el mismo backend)
 - **Base de datos:** PostgreSQL (Supabase)
-- **Autenticación:** tokens JWT y contraseñas con hash bcrypt
+- **Autenticación:** tokens JWT, contraseñas con hash bcrypt y espera de 30 segundos tras tres intentos fallidos de inicio de sesión
 - **IA:** Gemini (Google) para la búsqueda de procedimientos y la moderación del chat
 
 ## Aviso sobre datos y uso de IA
 DentMatch es un **proyecto académico** (Capstone). No está pensado para usuarios ni datos reales: usa solo cuentas y mensajes de prueba.
 
-- **Búsqueda con IA:** el texto que escribe el paciente en la búsqueda se envía a la API de Gemini (Google) para relacionarlo con un procedimiento del catálogo. No es un diagnóstico.
-- **Moderación del chat:** los mensajes se revisan antes de enviarse con reglas locales y, si hace falta, con Gemini. Los mensajes bloqueados se guardan como evidencia para el administrador. Si el servicio de IA no responde, el mensaje se envía y solo se aplican las reglas locales.
+- **Búsqueda con IA:** el texto que escribe el paciente en la búsqueda se envía a la API de Gemini (Google), ocultando antes los datos personales detectados, para relacionarlo con un procedimiento del catálogo. No es un diagnóstico.
+- **Moderación del chat:** los mensajes se revisan antes de enviarse con reglas locales y, si hace falta, con Gemini. A Gemini le llegan con los datos personales ocultos. Los mensajes bloqueados se guardan como evidencia para el administrador. Si el servicio de IA no responde, el mensaje se envía y solo se aplican las reglas locales.
 - **Aviso de urgencia:** se detecta con reglas en el propio servidor; ese texto no se envía a ningún servicio externo.
 - **Certificado de alumno regular:** el estudiante lo adjunta al registrarse. Se guarda en un almacenamiento privado y solo lo abre el administrador, que lo revisa junto a los datos de la solicitud. El sistema intenta validarlo solo leyendo su código QR.
+- **Nota de la atención:** ni la nota, ni su respuesta, ni las publicaciones se envían a la IA. El paciente puede borrar su respuesta.
 - **Conservación:** el historial de un chat cerrado, archivado o detenido se elimina solo a los 30 días.
 
 ## Requisitos previos
@@ -38,7 +41,7 @@ DentMatch es un **proyecto académico** (Capstone). No está pensado para usuari
 
 ### 1. Obtener el código
 ```bash
-git clone <URL-del-repositorio>
+git clone https://github.com/898esnou/DentMatch
 cd DentMatch/src
 ```
 
@@ -129,10 +132,11 @@ python -m scripts.crear_admin
 Te pedirá nombre, RUT, correo y contraseña.
 
 Para entrar, ve a `/login` y pulsa **Acceso administración** (o abre `/login?rol=admin`). El panel está en `/admin` y tiene:
-- **Reportes:** bandeja de moderación del chat. Cada reporte muestra la evidencia (mensajes bloqueados por la IA y la conversación) y permite mantener el baneo, dar un time-out o descartarlo.
+- **Reportes:** bandeja de moderación del chat y de las atenciones. Cada reporte muestra la evidencia (mensajes bloqueados por la IA y la conversación) y permite mantener el baneo, dar un time-out o descartarlo.
 - **Verificaciones:** revisar cada solicitud con los datos del estudiante (nombre, RUT, universidad, año) y su certificado de alumno regular lado a lado, y aprobarla o rechazarla con un motivo.
 - **Cuentas:** buscar personas, ver sus advertencias y su estado, y levantar una sanción. Los *strikes* por inasistencia también suman una advertencia.
-- **Inasistencias:** cuando un paciente no llega a una atención o cancela con menos de una hora de anticipación, el administrador ve la versión del estudiante y la explicación del paciente, y decide si aplica un *strike* o lo descarta. A los 3 en 30 días la cuenta se banea y se crea un reporte automático.
+- **Inasistencias:** cuando un paciente o un estudiante no llega a una atención o cancela con menos de una hora de anticipación, el administrador ve las dos versiones y decide si aplica un *strike* o lo descarta. A los 3 en 30 días la cuenta se banea y se crea un reporte automático.
+- **Publicaciones:** revisar las publicaciones reportadas por estudiantes (descartar, advertir y retirar, time-out o baneo) y consultar todo lo publicado.
 - **Resumen:** números de la moderación.
 
 ### Formato del RUT
@@ -143,7 +147,9 @@ En el registro el RUT se escribe solo con números y el dígito verificador: los
 pip install -r requirements-dev.txt
 pytest
 ```
-Son 353 pruebas y usan una base de datos temporal en memoria: **no tocan** la base real. Hay además una colección de Postman con 85 peticiones; ver `src/pruebas/` para el detalle de ambas.
+Son 244 pruebas y usan una base de datos temporal en memoria: **no tocan** la base real. Hay además una colección de Postman con 120 peticiones; ver [`Fase 2/Evidencias de Proyecto/pruebas/`](Fase%202/Evidencias%20de%20Proyecto/pruebas/) para el detalle de ambas.
+
+La suite se depuró el 05-12-2026 (de 564 a 244 pruebas) sin reducir las líneas de código que ejecuta; el detalle está en [`Pruebas_codigo.md`](Fase%202/Evidencias%20de%20Proyecto/pruebas/Pruebas_codigo.md).
 
 ### Detener el servidor
 Presiona `Ctrl + C` en la terminal. Para salir del entorno virtual, escribe `deactivate`.
@@ -161,11 +167,28 @@ La aplicación se publica desde la rama `main`: cada `git push` genera un despli
 
 Antes de publicar la versión con **atención acordada en el chat** hay que ejecutar en Supabase (SQL Editor) `src/migraciones/006_atencion_acordada.sql` (reutiliza la tabla `citas` y crea `inasistencias`) y después `src/migraciones/007_inasistencia_responsable.sql` (las inasistencias pueden ser del paciente o del estudiante; **ejecútala antes de publicar**, es compatible hacia atrás). Si no se ejecuta, el chat sigue funcionando y solo falla «Acordar atención» con un aviso claro.
 
+La respuesta a la nota, el reporte de publicaciones y el límite de intentos de inicio de sesión usan tablas nuevas: `src/migraciones/008_respuesta_nota_y_reportes_publicacion.sql` y `src/migraciones/009_intentos_login.sql`. La aplicación también las crea sola al arrancar, en ambos casos con la seguridad por filas (RLS) activada.
+
 Importante: en Vercel el índice de la búsqueda no se puede construir, así que `src/app/datos/embeddings_cache.npz` debe viajar en el repositorio junto con `src/app/datos/procedimientos.json`. Si se cambia el catálogo, hay que regenerarlo con `python -m scripts.construir_cache` y subir ambos archivos.
+
+## Modelo de datos
+[`Fase 2/Evidencias de Proyecto/modelo_datos/dentmatch_esquema.sql`](Fase%202/Evidencias%20de%20Proyecto/modelo_datos/dentmatch_esquema.sql) es el modelo completo y **sin datos**: tablas, columnas, relaciones, restricciones, índices y seguridad por filas. Sirve para revisarlo o para montar una base vacía en PostgreSQL o Supabase. Se genera desde los modelos del código; si cambian, se regenera desde `src/` con:
+```bash
+python -m scripts.exportar_esquema
+```
+
+## Enlaces del proyecto
+
+| Recurso | Enlace |
+|---|---|
+| Aplicación publicada | https://dent-match-eta.vercel.app |
+| Repositorio en GitHub | https://github.com/898esnou/DentMatch |
 
 ## Estructura del proyecto
 ```
 Fase 1/ a Fase 3/     Documentos y evidencias de cada fase
+  Fase 2/Evidencias de Proyecto/pruebas/       Documentos de pruebas
+  Fase 2/Evidencias de Proyecto/modelo_datos/  Modelo de datos completo y vacío (SQL)
 Videos de Prueba/     Videos de prueba del sistema
 src/                  Código fuente de la aplicación
   app/                Backend (FastAPI)
@@ -178,7 +201,7 @@ src/                  Código fuente de la aplicación
   scripts/            Herramientas de apoyo (crear administrador, construir el índice de IA)
   migraciones/        Scripts SQL para la base de datos (Supabase)
   tests/              Pruebas automáticas
-  postman/, pruebas/  Colección de Postman y documentos de pruebas
+  postman/            Colección de Postman
   requirements.txt    Dependencias (y requirements-dev.txt para las pruebas)
   vercel.json         Configuración del despliegue
 ```

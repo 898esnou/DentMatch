@@ -11,23 +11,26 @@ from tests.test_admin import _crear_admin
 
 
 # ---------- documento: funciones puras ----------
-@pytest.mark.parametrize("texto", ["12.345.678-5", "12345678-5", "123456785", " 12345678-5 "])
-def test_rut_valido_se_normaliza(texto):
-    assert normalizar_rut(texto) == "12.345.678-5"
-
-
-def test_rut_con_k_y_digito_cero():
+def test_un_rut_valido_se_normaliza():
+    from app.documentos import _calcular_dv
+    for texto in ["12.345.678-5", "12345678-5", "123456785", " 12345678-5 "]:
+        assert normalizar_rut(texto) == "12.345.678-5", texto
     assert normalizar_rut("1.000.005-k") == "1.000.005-K"   # dígito verificador K
     assert normalizar_rut("1.000.013-0") == "1.000.013-0"   # dígito verificador 0
+    assert normalizar_rut(f"49999999-{_calcular_dv('49999999')}").startswith("49.999.999")   # justo bajo las empresas
 
 
-@pytest.mark.parametrize("texto", ["12345678-9", "12345678-K", "1234-5", "abcdefgh-1", "", "12.345.678-55"])
-def test_rut_invalido(texto):
-    with pytest.raises(ValueError):
-        normalizar_rut(texto)
+def test_un_rut_invalido_o_de_empresa_se_rechaza():
+    from app.documentos import _calcular_dv
+    for texto in ["12345678-9", "12345678-K", "1234-5", "abcdefgh-1", "", "12.345.678-55"]:
+        with pytest.raises(ValueError):
+            normalizar_rut(texto)
+    for cuerpo in ["50000000", "76123456", "99999999"]:
+        with pytest.raises(ValueError, match="empresa"):
+            normalizar_rut(f"{cuerpo}-{_calcular_dv(cuerpo)}")
 
 
-def test_documento_extranjero():
+def test_documento_extranjero_y_variantes_para_duplicados():
     assert normalizar_documento("extranjero", "ab-123 456") == "EXT-AB123456"
     for malo in ("1234", "A" * 17, "AB@12345"):
         with pytest.raises(ValueError):
@@ -35,8 +38,6 @@ def test_documento_extranjero():
     with pytest.raises(ValueError):
         normalizar_documento("otro", "12345678-5")
 
-
-def test_variantes_para_detectar_duplicados():
     assert variantes_guardadas("12.345.678-5") == ["12.345.678-5", "12345678-5", "123456785"]
     assert variantes_guardadas("EXT-AB123456") == ["EXT-AB123456"]
 
@@ -49,20 +50,8 @@ def _registro(client, **extra):
     return client.post("/api/registro", data=datos)
 
 
-def test_registro_rechaza_rut_invalido(client):
-    r = _registro(client, rut="12345678-9")
-    assert r.status_code == 400 and "dígito verificador" in r.json()["detail"]
-
-
-def test_registro_guarda_rut_normalizado_y_evita_duplicados(client):
-    assert _registro(client, rut="12.345.678-5").status_code == 201
-    # el mismo RUT escrito de otra forma, con otro correo, es duplicado
-    otro = _registro(client, rut="123456785", correo="otro@test.cl")
-    assert otro.status_code == 400 and "ya está registrado" in otro.json()["detail"]
-
-
-def test_registro_detecta_duplicado_guardado_con_puntos(client):
-    """Los registros antiguos pueden tener puntos: no debe poder repetirse."""
+def test_registro_valida_normaliza_y_no_repite_el_rut(client):
+    """Incluye los registros antiguos guardados con puntos."""
     crear_sesion(client, "paciente", "viejo@test.cl", "33.333.333-3", "Paciente Antiguo")
     from app.database import SessionLocal
     from app import models
@@ -70,6 +59,14 @@ def test_registro_detecta_duplicado_guardado_con_puntos(client):
     db.query(models.Usuario).filter_by(correo="viejo@test.cl").one().rut = "33.333.333-3"
     db.commit(); db.close()
     assert _registro(client, rut="33333333-3", correo="nuevo2@test.cl").status_code == 400
+
+    r = _registro(client, rut="12345678-9")
+    assert r.status_code == 400 and "dígito verificador" in r.json()["detail"]
+
+    assert _registro(client, rut="12.345.678-5").status_code == 201
+    # el mismo RUT escrito de otra forma, con otro correo, es duplicado
+    otro = _registro(client, rut="123456785", correo="otro@test.cl")
+    assert otro.status_code == 400 and "ya está registrado" in otro.json()["detail"]
 
 
 def test_registro_documento_extranjero(client):
@@ -81,14 +78,12 @@ def test_registro_documento_extranjero(client):
 
 
 # ---------- estudiante nuevo ----------
-def test_estudiante_nace_no_verificado(estudiante_nuevo):
+def test_estudiante_nuevo_puede_mirar_casos_pero_no_actuar(estudiante_nuevo, paciente):
     estado = estudiante_nuevo.get("/api/verificacion").json()
     assert estado["estado"] == "No verificado" and estado["puede_subir"] is True
     assert estado["certificado_subido"] is False
     assert estudiante_nuevo.get("/api/perfil").json()["estudiante"]["estado_verificacion"] == "No verificado"
 
-
-def test_sin_verificar_puede_ver_casos_pero_no_actuar(estudiante_nuevo, paciente):
     sol = paciente.post("/api/solicitudes", json=SOLICITUD).json()
     assert len(estudiante_nuevo.get("/api/casos").json()) == 1          # ver, sí
     assert estudiante_nuevo.get(f"/api/casos/{sol['id']}").status_code == 200
@@ -114,9 +109,11 @@ def test_el_paciente_no_ve_ni_solicita_estudiantes_sin_verificar(estudiante_nuev
     assert r.status_code == 409
 
 
-def test_los_pacientes_no_pasan_por_la_verificacion(paciente):
+def test_la_verificacion_es_solo_de_estudiantes(paciente):
     assert paciente.post("/api/solicitudes", json=SOLICITUD).status_code == 201
     assert paciente.get("/api/verificacion").status_code == 403  # es solo de estudiantes
+
+    assert _subir(paciente).status_code == 403
 
 
 # ---------- subir certificado ----------
@@ -136,14 +133,7 @@ def test_subir_certificado_pasa_a_en_verificacion(estudiante_nuevo):
     assert _subir(estudiante_nuevo).status_code == 409
 
 
-def test_acepta_pdf_png_y_jpg(client):
-    for i, (contenido, nombre) in enumerate([(PDF_VALIDO, "a.pdf"), (PNG_VALIDO, "a.png"), (b"\xff\xd8\xff\xe0" + b"0" * 20, "a.jpg")]):
-        est = crear_sesion(client, "estudiante", f"e{i}@test.cl", ["11.111.111-1", "22.222.222-2", "33.333.333-3"][i],
-                           "Estudiante Prueba", verificado=False)
-        assert _subir(est, contenido, nombre).status_code == 201
-
-
-def test_rechaza_archivos_invalidos(estudiante_nuevo):
+def test_se_aceptan_pdf_png_y_jpg_y_se_rechaza_lo_demas(estudiante_nuevo, client):
     assert _subir(estudiante_nuevo, b"", "vacio.pdf").status_code == 422
     # un ejecutable disfrazado de PDF: se mira el contenido, no el nombre
     r = _subir(estudiante_nuevo, b"MZ\x90\x00" + b"0" * 50, "certificado.pdf", "application/pdf")
@@ -152,9 +142,10 @@ def test_rechaza_archivos_invalidos(estudiante_nuevo):
     assert r.status_code == 413
     assert estudiante_nuevo.get("/api/verificacion").json()["estado"] == "No verificado"  # nada cambió
 
-
-def test_pacientes_no_pueden_subir_certificado(paciente):
-    assert _subir(paciente).status_code == 403
+    for i, (contenido, nombre) in enumerate([(PDF_VALIDO, "a.pdf"), (PNG_VALIDO, "a.png"), (b"\xff\xd8\xff\xe0" + b"0" * 20, "a.jpg")]):
+        est = crear_sesion(client, "estudiante", f"e{i}@test.cl", ["11.111.111-1", "22.222.222-2", "33.333.333-3"][i],
+                           "Estudiante Prueba", verificado=False)
+        assert _subir(est, contenido, nombre).status_code == 201
 
 
 # ---------- decisión del admin ----------
@@ -190,7 +181,7 @@ def test_renovar_no_quita_el_acceso(estudiante):
     assert estudiante.post("/api/requerimientos", json=REQUERIMIENTO).status_code == 201
 
 
-def test_solo_el_admin_descarga_el_certificado(client, estudiante_nuevo, paciente):
+def test_el_certificado_solo_lo_ve_el_admin(client, estudiante_nuevo, paciente):
     admin = _crear_admin(client)
     _subir(estudiante_nuevo)
     url = f"/api/admin/estudiantes/{estudiante_nuevo.id}/certificado"
@@ -200,21 +191,7 @@ def test_solo_el_admin_descarga_el_certificado(client, estudiante_nuevo, pacient
     assert paciente.get(url).status_code == 403
     assert admin.get(f"/api/admin/estudiantes/{paciente.id}/certificado").status_code == 404
 
-
-def test_el_certificado_nunca_se_expone_al_paciente(estudiante_nuevo, paciente):
     _subir(estudiante_nuevo)
     marcar_estado_verificacion(estudiante_nuevo.id, "Activo")
     texto = paciente.get("/api/estudiantes").text
     assert "certificado" not in texto.lower() and "estudiante_" not in texto
-
-
-@pytest.mark.parametrize("cuerpo", ["50000000", "76123456", "99999999"])
-def test_rut_de_empresa_se_rechaza(cuerpo):
-    from app.documentos import _calcular_dv
-    with pytest.raises(ValueError, match="empresa"):
-        normalizar_rut(f"{cuerpo}-{_calcular_dv(cuerpo)}")
-
-
-def test_rut_de_persona_justo_bajo_el_limite_es_valido():
-    from app.documentos import _calcular_dv
-    assert normalizar_rut(f"49999999-{_calcular_dv('49999999')}").startswith("49.999.999")

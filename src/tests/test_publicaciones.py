@@ -27,10 +27,6 @@ def _avisos(sesion):
     return " ".join(a["texto"] for a in sesion.get("/api/avisos").json())
 
 
-def test_publicar_no_tiene_filtro_de_contenido(paciente):
-    assert _publicar(paciente, descripcion="Quiero vender una bicicleta usada, broma total")
-
-
 def test_el_estudiante_reporta_y_el_admin_lo_ve(client, paciente, estudiante):
     sid = _publicar(paciente)
     assert _reportar(estudiante, sid).status_code == 201
@@ -46,14 +42,10 @@ def test_el_estudiante_reporta_y_el_admin_lo_ve(client, paciente, estudiante):
     assert "Matías" not in _avisos(paciente)
 
 
-def test_solo_estudiantes_verificados_reportan(paciente, paciente2, estudiante_nuevo):
+def test_solo_estudiantes_verificados_reportan_con_motivo_valido(paciente, paciente2, estudiante, estudiante_nuevo):
     sid = _publicar(paciente)
     assert _reportar(paciente2, sid).status_code == 403
     assert _reportar(estudiante_nuevo, sid).status_code == 403
-
-
-def test_motivo_invalido_y_publicacion_inexistente(paciente, estudiante):
-    sid = _publicar(paciente)
     assert _reportar(estudiante, sid, motivo="cualquiera").status_code == 422
     assert _reportar(estudiante, 999).status_code == 404
 

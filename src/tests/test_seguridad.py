@@ -17,6 +17,9 @@ def test_cada_rol_solo_accede_a_lo_suyo(estudiante, paciente):
     assert estudiante.post("/api/solicitudes", json=SOLICITUD).status_code == 403
     assert paciente.post("/api/requerimientos", json=REQUERIMIENTO).status_code == 403
 
+    assert estudiante.get("/api/admin/estudiantes").status_code == 403
+    assert paciente.get("/api/admin/estudiantes").status_code == 403
+
 
 def test_registro_publico_no_crea_admin(client):
     r = client.post("/api/registro", data={
@@ -24,11 +27,6 @@ def test_registro_publico_no_crea_admin(client):
         "contrasena": "123456", "rol": "admin",
     })
     assert r.status_code == 400
-
-
-def test_admin_no_accesible_a_otros_roles(estudiante, paciente):
-    assert estudiante.get("/api/admin/estudiantes").status_code == 403
-    assert paciente.get("/api/admin/estudiantes").status_code == 403
 
 
 def test_nunca_se_expone_rut_ni_correo(estudiante, paciente):

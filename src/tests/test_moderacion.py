@@ -1,7 +1,6 @@
 """Moderación del chat (Épica 5): reglas, IA simulada, advertencias, baneo, reportes y avisos."""
 import json
 
-import pytest
 
 from app import models, moderacion
 from app.database import SessionLocal
@@ -10,49 +9,45 @@ from tests.test_chat import _enviar, _vinculo
 
 
 # ---------------------------------------------------------------- reglas (funciones puras)
-@pytest.mark.parametrize("texto", [
-    "Hola, ¿te sirve el martes a las 15:30?",
-    "Me duele mucho la muela y tengo sangrado de la encía",
-    "Necesito una extracción y me da miedo la anestesia",
-    "La restauración quedó bonita, gracias",
-    "Estoy infeliz con el resultado, ¿se puede corregir?",
-    "Estas citas son los lunes, ¿verdad?",
-    "Llevo 15.30 en mi reloj, llego en 10 minutos",
-    "Hola, te voy a buscar a la entrada de la clínica",
-    "Te voy a encontrar en el box 3",
-])
-def test_reglas_dejan_pasar_mensajes_normales(texto):
-    assert moderacion.evaluar_con_reglas(texto).permitido
+def test_reglas_dejan_pasar_mensajes_normales():
+    fallan = [t for t in [
+        "Hola, ¿te sirve el martes a las 15:30?",
+        "Me duele mucho la muela y tengo sangrado de la encía",
+        "Necesito una extracción y me da miedo la anestesia",
+        "La restauración quedó bonita, gracias",
+        "Estoy infeliz con el resultado, ¿se puede corregir?",
+        "Estas citas son los lunes, ¿verdad?",
+        "Llevo 15.30 en mi reloj, llego en 10 minutos",
+        "Hola, te voy a buscar a la entrada de la clínica",
+        "Te voy a encontrar en el box 3",
+    ] if not moderacion.evaluar_con_reglas(t).permitido]
+    assert not fallan, fallan
 
 
-@pytest.mark.parametrize("texto", [
-    "eres un idiota",
-    "Qué imbécil eres",
-    "puuuuta que eres lento",
-    "p.u.t.a",
-    "ctm",
-    "te voy a matar",
-    "HIJO DE PUTA",
-])
-def test_reglas_detectan_insultos_y_amenazas(texto):
-    r = moderacion.evaluar_con_reglas(texto)
-    assert r.categoria == "insulto" and r.fuente == "reglas" and r.cuenta_como_advertencia
+def test_reglas_detectan_insultos_y_amenazas():
+    for texto in [
+        "eres un idiota",
+        "Qué imbécil eres",
+        "puuuuta que eres lento",
+        "p.u.t.a",
+        "ctm",
+        "te voy a matar",
+        "HIJO DE PUTA",
+    ]:
+        r = moderacion.evaluar_con_reglas(texto)
+        assert r.categoria == "insulto" and r.fuente == "reglas" and r.cuenta_como_advertencia, texto
 
 
-@pytest.mark.parametrize("texto", [
-    "estas muy buena",
-    "Te ves sexy",
-    "mándame una foto tuya sin ropa",
-    "ven a mi casa esta noche",
-    "quieres ser mi novia",
-])
-def test_reglas_detectan_insinuaciones(texto):
-    r = moderacion.evaluar_con_reglas(texto)
-    assert r.categoria == "acoso" and r.cuenta_como_advertencia
-
-
-def test_fuera_de_tema_no_suma_advertencia():
-    assert not moderacion.Resultado("fuera_de_tema", "ia").cuenta_como_advertencia
+def test_reglas_detectan_insinuaciones():
+    for texto in [
+        "estas muy buena",
+        "Te ves sexy",
+        "mándame una foto tuya sin ropa",
+        "ven a mi casa esta noche",
+        "quieres ser mi novia",
+    ]:
+        r = moderacion.evaluar_con_reglas(texto)
+        assert r.categoria == "acoso" and r.cuenta_como_advertencia, texto
 
 
 def test_interpretar_respuesta_de_gemini():
@@ -62,8 +57,10 @@ def test_interpretar_respuesta_de_gemini():
     assert moderacion.interpretar_respuesta("esto no es json") is None
     assert moderacion.interpretar_respuesta("[]") is None
 
+    assert not moderacion.Resultado("fuera_de_tema", "ia").cuenta_como_advertencia
 
-def test_sin_clave_o_apagada_la_ia_deja_pasar(monkeypatch):
+
+def test_sin_ia_o_si_gemini_falla_el_mensaje_pasa(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY_MODERACION", raising=False)
     assert not moderacion.ia_habilitada()
@@ -73,8 +70,6 @@ def test_sin_clave_o_apagada_la_ia_deja_pasar(monkeypatch):
     monkeypatch.setenv("MODERACION_IA", "0")
     assert not moderacion.ia_habilitada()
 
-
-def test_si_gemini_falla_el_mensaje_pasa(monkeypatch):
     monkeypatch.setenv("MODERACION_IA", "1")
     monkeypatch.setenv("GEMINI_API_KEY_MODERACION", "clave-falsa")
 
@@ -106,24 +101,17 @@ def _advertencias(usuario_id):
         db.close()
 
 
-def test_mensaje_bloqueado_no_le_llega_al_receptor(paciente, estudiante):
+def test_mensaje_bloqueado_no_llega_y_el_receptor_recibe_un_recordatorio(paciente, estudiante):
     pid = _vinculo(paciente, estudiante)
     r = _enviar(estudiante, pid, "eres un idiota")
     assert r.status_code == 422
     assert "no se envió" in r.json()["detail"] and "Advertencia 1 de 3" in r.json()["detail"]
-    # Nada quedó guardado como mensaje: la paciente no ve nada.
-    assert paciente.get(f"/api/chat/{pid}/mensajes").json()["mensajes"] == []
     assert _advertencias(estudiante.id) == 1
-
-
-def test_receptor_recibe_recordatorio_de_reportar_una_vez(paciente, estudiante):
-    pid = _vinculo(paciente, estudiante)
-    _enviar(estudiante, pid, "te voy a matar")
-    # El emisor no ve ese recordatorio.
+    # El emisor no ve el recordatorio; quien recibe no ve el mensaje, y el recordatorio aparece una sola vez.
     assert estudiante.get(f"/api/chat/{pid}/mensajes").json()["aviso_moderacion"] is None
     hilo = paciente.get(f"/api/chat/{pid}/mensajes").json()
-    assert "Reportar" in hilo["aviso_moderacion"]
-    assert paciente.get(f"/api/chat/{pid}/mensajes").json()["aviso_moderacion"] is None  # solo una vez
+    assert hilo["mensajes"] == [] and "Reportar" in hilo["aviso_moderacion"]
+    assert paciente.get(f"/api/chat/{pid}/mensajes").json()["aviso_moderacion"] is None
 
 
 def test_fuera_de_tema_avisa_pero_no_suma(paciente, estudiante, monkeypatch):
@@ -157,7 +145,7 @@ def test_tres_advertencias_banean_y_crean_reporte_automatico(client, paciente, e
         db.close()
 
 
-def test_baneo_cancela_vinculos_y_avisa_a_la_contraparte(paciente, paciente2, estudiante):
+def test_baneo_cancela_vinculos_y_avisa_a_la_contraparte(client, paciente, paciente2, estudiante):
     pid = _vinculo(paciente, estudiante)
     for texto in ("idiota", "imbécil", "te voy a matar"):
         _enviar(estudiante, pid, texto)
@@ -177,6 +165,15 @@ def test_baneo_cancela_vinculos_y_avisa_a_la_contraparte(paciente, paciente2, es
     assert "normas de convivencia" in conv["mensaje_cierre"] and "otro estudiante" in conv["mensaje_cierre"]
     assert "Matías" not in conv["mensaje_cierre"]  # no se nombra a nadie
     assert paciente.get("/api/avisos").json() == []
+    # Aunque ningún mensaje se guardó, el chat detenido sigue en su lista; un tercero y el admin no lo abren.
+    lista = paciente.get("/api/chat/conversaciones").json()
+    assert [c["postulacion_id"] for c in lista] == [pid] and lista[0]["cerrada_por_moderacion"] is True
+    assert paciente2.get(f"/api/chat/{pid}/mensajes").status_code == 404
+    assert paciente2.get("/api/chat/conversaciones").json() == []
+    from tests.test_admin import _crear_admin
+    admin = _crear_admin(client)
+    assert admin.get(f"/api/chat/{pid}/mensajes").status_code == 403
+    assert admin.get("/api/chat/conversaciones").status_code == 403
     # El estudiante baneado ya no aparece ni se le puede solicitar.
     assert paciente.get("/api/estudiantes").json() == []
     assert paciente.get(f"/api/estudiantes/{estudiante.id}").status_code == 404
@@ -218,7 +215,7 @@ def test_las_advertencias_vencen_a_los_30_dias(paciente, estudiante):
 
 
 # ---------------------------------------------------------------- reportar
-def test_reportar_se_habilita_tras_unos_mensajes(paciente, estudiante, paciente2):
+def test_reportar_exige_mensajes_y_motivo_y_no_se_repite(paciente, estudiante, paciente2):
     pid = _vinculo(paciente, estudiante)
     assert paciente.get(f"/api/chat/{pid}/mensajes").json()["puede_reportar"] is False
     r = paciente.post(f"/api/chat/{pid}/reportar", json={"motivo": "Me escribió cosas raras"})
@@ -229,6 +226,7 @@ def test_reportar_se_habilita_tras_unos_mensajes(paciente, estudiante, paciente2
     _enviar(paciente, pid, "Bien, ¿el martes te sirve?")
     assert paciente.get(f"/api/chat/{pid}/mensajes").json()["puede_reportar"] is True
 
+    assert paciente.post(f"/api/chat/{pid}/reportar", json={"motivo": "x"}).status_code == 422   # motivo muy corto
     r = paciente.post(f"/api/chat/{pid}/reportar", json={"motivo": "Me escribió cosas raras"})
     assert r.status_code == 201, r.text
     # No se puede reportar dos veces mientras el primero siga pendiente.
@@ -246,40 +244,9 @@ def test_reportar_se_habilita_tras_unos_mensajes(paciente, estudiante, paciente2
         db.close()
 
 
-def test_el_motivo_del_reporte_es_obligatorio(paciente, estudiante):
-    pid = _vinculo(paciente, estudiante)
-    for texto in ("Hola", "Hola", "Hola"):
-        _enviar(paciente, pid, texto)
-    assert paciente.post(f"/api/chat/{pid}/reportar", json={"motivo": "x"}).status_code == 422
-
-
-def test_chat_detenido_se_muestra_aunque_no_tenga_mensajes(paciente, estudiante):
-    pid = _vinculo(paciente, estudiante)
-    for texto in ("idiota", "imbécil", "te voy a matar"):
-        _enviar(estudiante, pid, texto)
-    # Ningún mensaje llegó a guardarse, pero la paciente igual ve el chat detenido en su lista.
-    lista = paciente.get("/api/chat/conversaciones").json()
-    assert [c["postulacion_id"] for c in lista] == [pid] and lista[0]["cerrada_por_moderacion"] is True
-
-
 def test_un_chat_cerrado_normalmente_no_dice_que_fue_moderacion(paciente, estudiante):
     pid = _vinculo(paciente, estudiante)
     _enviar(paciente, pid, "Hola")
     assert paciente.post(f"/api/postulaciones/{pid}/cancelar").status_code == 200
     conv = estudiante.get(f"/api/chat/{pid}/mensajes").json()["conversacion"]
     assert conv["cerrada_por_moderacion"] is False and conv["mensaje_cierre"] is None
-
-
-def test_los_chats_son_solo_de_quienes_participan_tambien_con_moderacion(client, paciente, paciente2, estudiante):
-    from tests.test_admin import _crear_admin
-
-    pid = _vinculo(paciente, estudiante)
-    for texto in ("idiota", "imbécil", "te voy a matar"):
-        _enviar(estudiante, pid, texto)
-    # Un tercero no ve el chat ni su cierre, y un admin tampoco lo abre por la vía del chat
-    # (los reportes llevan su propia copia de la evidencia).
-    assert paciente2.get(f"/api/chat/{pid}/mensajes").status_code == 404
-    assert paciente2.get("/api/chat/conversaciones").json() == []
-    admin = _crear_admin(client)
-    assert admin.get(f"/api/chat/{pid}/mensajes").status_code == 403
-    assert admin.get("/api/chat/conversaciones").status_code == 403
