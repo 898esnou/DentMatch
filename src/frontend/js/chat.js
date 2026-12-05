@@ -102,6 +102,7 @@
       return;
     }
     elLista.innerHTML = conversaciones.map((c) => `
+      <div class="chat__item ${c.puede_escribir ? "" : "chat__item--cerrada"}">
       <button type="button" class="chat__conv ${c.postulacion_id === activa ? "chat__conv--activa" : ""}"
               data-conversacion="${c.postulacion_id}">
         <span class="avatar chat__avatar">${esc(iniciales(c.otra_parte.nombre))}</span>
@@ -114,7 +115,41 @@
           ${c.ultima_fecha ? `<small>${esc(fechaCorta(c.ultima_fecha))}</small>` : ""}
           ${c.no_leidos ? `<span class="chat__nuevos">${c.no_leidos}</span>` : ""}
         </span>
-      </button>`).join("");
+      </button>
+      ${c.puede_escribir ? "" : `<button type="button" class="chat__quitar ${c.postulacion_id === activa ? "chat__quitar--activa" : ""}"
+        data-quitar="${c.postulacion_id}" title="Quitar de la lista" aria-label="Quitar esta conversación de la lista">
+        <span class="material-symbols-rounded">close</span></button>`}
+      </div>`).join("");
+  }
+
+  /* ---------- quitar chats cerrados ----------
+     Un chat cerrado se puede sacar de la lista sin esperar los 30 días. La clave incluye la fecha de borrado:
+     si la conversación se reabre y se vuelve a cerrar, aparece de nuevo. */
+  const listaOcultos = () => `chats_${obtenerRol()}`;
+  const claveChat = (c) => `${c.postulacion_id}:${c.se_borra_el || ""}`;
+
+  function sinLosQuitados(lista) {
+    const ocultos = leerOcultos(listaOcultos());
+    return lista.filter((c) => c.puede_escribir || !ocultos.includes(claveChat(c)));
+  }
+
+  function quitarConversacion(id) {
+    const c = conversaciones.find((x) => x.postulacion_id === id);
+    if (!c || c.puede_escribir) return;
+    if (!confirm("¿Quitar esta conversación de tu lista? Dejará de mostrarse en este navegador. " +
+                 "La otra persona la sigue viendo y el historial se borra a los 30 días.")) return;
+    ocultarElemento(listaOcultos(), claveChat(c));
+    conversaciones = conversaciones.filter((x) => x !== c);
+    if (activa === id) {
+      activa = null;
+      hilo = null;
+      errorHilo = "";
+      mostrarAlerta("");
+      pintarHilo();
+      programarRefresco();
+    }
+    pintarLista();
+    pintarContador();
   }
 
   // Por qué el botón «Reportar» está desactivado (se mantiene visible para que se sepa que existe).
@@ -374,7 +409,7 @@
       textoBoton: "Enviar propuesta",
       campos: [
         { nombre: "fecha", etiqueta: "Día", tipo: "date", requerido: true, min: fechaDeHoy() },
-        { nombre: "hora", etiqueta: "Hora", tipo: "text", requerido: true, maxlength: 5, inputmode: "numeric", filtrar: limitarHora, ayuda: "De 1 a 4 números, en formato de 24 horas: 9, 930 o 15:30." },
+        { nombre: "hora", etiqueta: "Hora", tipo: "text", requerido: true, maxlength: 5, inputmode: "numeric", filtrar: limitarHora, ayuda: "De 1 a 4 números, en formato de 24 horas." },
         { nombre: "lugar", etiqueta: "Lugar", tipo: "text", requerido: true, maxlength: 150 },
         { nombre: "descripcion", etiqueta: "Nota o datos que necesitas (opcional)", tipo: "textarea", maxlength: 300,
           ayuda: "El paciente puede responderla en privado y la IA no la lee. Pide solo lo necesario y no escribas aquí datos de ninguna persona." },
@@ -581,7 +616,7 @@
       return;                             // sin conexión: se reintenta en el próximo refresco
     }
     if (!r.ok) return;
-    conversaciones = r.data;
+    conversaciones = sinLosQuitados(r.data);
     sinNoLeidosEnLaAbierta();
     pintarLista();
     pintarContador();
@@ -819,6 +854,8 @@
 
   /* ---------- eventos ---------- */
   elLista.addEventListener("click", (e) => {
+    const quitar = e.target.closest("[data-quitar]");
+    if (quitar) return quitarConversacion(Number(quitar.dataset.quitar));
     const fila = e.target.closest("[data-conversacion]");
     if (fila) abrirConversacion(Number(fila.dataset.conversacion));
   });
@@ -846,6 +883,7 @@
     const boton = e.target.closest('[data-accion="chatear"]');
     if (!boton) return;
     document.getElementById("mensajes").scrollIntoView({ behavior: "smooth", block: "start" });
+    volverAMostrar(listaOcultos(), (clave) => clave.startsWith(`${boton.dataset.id}:`));   // pidió verla de nuevo
     abrirConversacion(Number(boton.dataset.id));  // ya pide la lista y el hilo a la vez
   });
 

@@ -29,6 +29,15 @@
 .chat__conv:hover { background: var(--panel-bg); }
 .chat__conv--activa, .chat__conv--activa:hover { background: var(--primary); color: #fff; }
 .chat__conv--activa small, .chat__conv--activa .chat__previa { color: rgba(255, 255, 255, .8); }
+.chat__item { position: relative; flex-shrink: 0; }
+.chat__item--cerrada .chat__conv { padding-right: 36px; }
+.chat__quitar {
+  position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: none; color: var(--text-muted); cursor: pointer;
+}
+.chat__quitar:hover, .chat__quitar:focus-visible { background: var(--primary-soft); color: var(--danger); }
+.chat__quitar--activa { color: #fff; }
+.chat__quitar .material-symbols-rounded { font-size: 16px; }
 .chat__avatar { width: 40px; height: 40px; font-size: 13px; flex-shrink: 0; }
 .chat__conv-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
 .chat__conv-texto strong { font-size: 14px; }

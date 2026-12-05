@@ -30,7 +30,7 @@ DentMatch es un **proyecto académico** (Capstone). No está pensado para usuari
 - **Aviso de urgencia:** se detecta con reglas en el propio servidor; ese texto no se envía a ningún servicio externo.
 - **Certificado de alumno regular:** el estudiante lo adjunta al registrarse. Se guarda en un almacenamiento privado y solo lo abre el administrador, que lo revisa junto a los datos de la solicitud. El sistema intenta validarlo solo leyendo su código QR.
 - **Nota de la atención:** ni la nota, ni su respuesta, ni las publicaciones se envían a la IA. El paciente puede borrar su respuesta.
-- **Conservación:** el historial de un chat cerrado, archivado o detenido se elimina solo a los 30 días.
+- **Conservación:** el historial de un chat cerrado, archivado o detenido se elimina solo a los 30 días. Antes de eso, cada persona puede quitarlo de su lista con la X (igual que un caso con postulación cancelada); solo deja de mostrarse en ese navegador.
 
 ## Requisitos previos
 - Python 3.10 o superior
@@ -147,7 +147,7 @@ En el registro el RUT se escribe solo con números y el dígito verificador: los
 pip install -r requirements-dev.txt
 pytest
 ```
-Son 244 pruebas y usan una base de datos temporal en memoria: **no tocan** la base real. Hay además una colección de Postman con 120 peticiones; ver [`Fase 2/Evidencias de Proyecto/pruebas/`](Fase%202/Evidencias%20de%20Proyecto/pruebas/) para el detalle de ambas.
+Son 245 pruebas y usan una base de datos temporal en memoria: **no tocan** la base real. Hay además una colección de Postman con 120 peticiones; ver [`Fase 2/Evidencias de Proyecto/pruebas/`](Fase%202/Evidencias%20de%20Proyecto/pruebas/) para el detalle de ambas.
 
 La suite se depuró el 05-12-2026 (de 564 a 244 pruebas) sin reducir las líneas de código que ejecuta; el detalle está en [`Pruebas_codigo.md`](Fase%202/Evidencias%20de%20Proyecto/pruebas/Pruebas_codigo.md).
 

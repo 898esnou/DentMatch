@@ -15,7 +15,7 @@ El proyecto tiene cuatro tipos de pruebas:
 | Pruebas de API con Postman | Colección de 120 peticiones que recorre la API como cada rol; se comprueba con un ejecutor en Python y se puede correr con Newman | `postman/` (ver [Pruebas_postman.md](Pruebas_postman.md)) | Benjamín Canales |
 | Verificaciones manuales | Recorridos hechos en el navegador antes de cada entrega | (ver sección 3) | Benjamín Canales |
 
-**Estado actual: 244 pruebas automáticas, todas pasan** (última ejecución completa: 05-12-2026, unos 3 minutos).
+**Estado actual: 245 pruebas automáticas, todas pasan** (última ejecución completa: 05-12-2026, unos 3 minutos).
 
 ---
 
@@ -37,7 +37,7 @@ Ambos archivos son la misma grabación, guardada en dos carpetas. Los videos mue
 **Autores:** Benjamín Canales y Jorge Curiqueo
 
 ### Qué son y para qué sirven
-Son 244 pruebas escritas en Python que ejecutan el backend como si fueran usuarios reales (registrarse, publicar una solicitud, postular, chatear, acordar una atención, reportar, etc.) y comprueban que la respuesta sea la correcta. Sirven para detectar errores al instante cada vez que se cambia el código, sin tener que probar todo a mano. Cada prueba revisa una regla: cuando la regla se comprueba con muchos ejemplos (por ejemplo, distintas formas de escribir un RUT), todos van en una misma prueba y, si falla, se muestran los ejemplos que fallaron.
+Son 245 pruebas escritas en Python que ejecutan el backend como si fueran usuarios reales (registrarse, publicar una solicitud, postular, chatear, acordar una atención, reportar, etc.) y comprueban que la respuesta sea la correcta. Sirven para detectar errores al instante cada vez que se cambia el código, sin tener que probar todo a mano. Cada prueba revisa una regla: cuando la regla se comprueba con muchos ejemplos (por ejemplo, distintas formas de escribir un RUT), todos van en una misma prueba y, si falla, se muestran los ejemplos que fallaron.
 
 El 05-12-2026 se depuró la suite: se pasó de 564 a 244 pruebas agrupando los ejemplos, uniendo escenarios parecidos y quitando las repetidas. Se midió antes y después que se ejecutan las mismas 4.950 líneas del código de `app/`.
 
@@ -60,8 +60,8 @@ Las pruebas usan una **base de datos temporal en memoria** (SQLite). **Nunca toc
 | Fase 3 (Sprint 3) | Chat, moderación, panel de administración y pendientes | `test_chat`, `test_moderacion`, `test_admin_moderacion`, `test_pendientes_sprint3` | 10 + 14 + 9 + 9 = **42** |
 | Fase 3 (cierre) | Atención acordada en el chat, inasistencias y strikes, bloqueo, privacidad de los datos, disponibilidad y matching, auditoría y términos | `test_citas`, `test_chat_bloqueo`, `test_privacidad`, `test_disponibilidad`, `test_auditoria`, `test_terminos` | 32 + 7 + 15 + 7 + 8 + 3 = **72** |
 | Fase 3 (ajustes de diciembre) | Respuesta a la nota de la atención, reporte de publicaciones, lenguaje informal y tarjetas de la búsqueda | `test_datos_nota`, `test_publicaciones`, `test_moderacion_informal`, `test_tarjetas_cuando` | 15 + 13 + 6 + 7 = **41** |
-| Fase 3 (seguridad) | Límite de intentos de inicio de sesión, modelo de datos exportado y texto en pantalla | `test_limite_login`, `test_esquema`, `test_pantallas` | 7 + 1 + 1 = **9** |
-| | | **Total** | **244** |
+| Fase 3 (seguridad) | Límite de intentos de inicio de sesión, modelo de datos exportado y funciones de pantalla | `test_limite_login`, `test_esquema`, `test_pantallas` | 7 + 1 + 2 = **10** |
+| | | **Total** | **245** |
 
 `tests/conftest.py` no tiene pruebas propias: prepara la base temporal y los usuarios de prueba (paciente y estudiante ya registrados con sesión iniciada). `tests/casos_prueba.json` guarda las consultas de ejemplo con el procedimiento esperado para evaluar la búsqueda.
 
@@ -249,7 +249,7 @@ Las pruebas usan una **base de datos temporal en memoria** (SQLite). **Nunca toc
 
 ---
 
-### Fase 3 (seguridad): inicio de sesión, modelo de datos y pantalla (9 pruebas)
+### Fase 3 (seguridad): inicio de sesión, modelo de datos y pantalla (10 pruebas)
 
 **`test_limite_login.py` (7): límite de intentos**
 - A la tercera contraseña errónea seguida se responde 429 y hay que esperar 30 segundos; durante la espera no entra ni la contraseña correcta, e insistir no la alarga.
@@ -261,8 +261,9 @@ Las pruebas usan una **base de datos temporal en memoria** (SQLite). **Nunca toc
 **`test_esquema.py` (1): modelo de datos descargable**
 - `Fase 2/Evidencias de Proyecto/modelo_datos/dentmatch_esquema.sql` está al día con los modelos, incluye todas las tablas con seguridad por filas activada y no contiene datos.
 
-**`test_pantallas.py` (1): texto que se muestra en pantalla**
-- Un nombre con comillas o etiquetas se muestra como texto y no puede ejecutar código en la página (XSS). Usa Node; si no está instalado, la prueba se omite.
+**`test_pantallas.py` (2): funciones de pantalla**
+- Un nombre con comillas o etiquetas se muestra como texto y no puede ejecutar código en la página (XSS). Usa Node; si no está instalado, las pruebas se omiten.
+- Lo que se cierra con la X (casos cancelados y chats cerrados) queda recordado en el navegador y puede volver a mostrarse.
 
 ---
 
@@ -291,7 +292,7 @@ Antes de cada entrega se hace un recorrido en el navegador contra un servidor lo
 
 | Qué se revisó | Resultado |
 |---|---|
-| Suite completa de pruebas automáticas | 244 de 244 correctas |
+| Suite completa de pruebas automáticas | 245 de 245 correctas |
 | Colección de Postman (120 peticiones) contra un servidor local | 120 de 120 correctas |
 | Pantalla de inicio de sesión tras tres contraseñas erróneas | El botón se bloquea y muestra la cuenta regresiva |
 

@@ -84,3 +84,25 @@ function claseEstado(estado) {
   if (ESTADOS_NEGATIVOS.includes(estado)) return "chip-tag chip-tag--danger";
   return "chip-tag chip-tag--warn";
 }
+
+/* Lo que la persona cerró con la X (casos con postulación cancelada y chats cerrados). No se borra nada en el
+   servidor: solo deja de mostrarse en este navegador. */
+function leerOcultos(lista) {
+  try {
+    return JSON.parse(localStorage.getItem(`dentmatch_ocultos_${lista}`)) || [];
+  } catch (error) {
+    return [];
+  }
+}
+
+function guardarOcultos(lista, claves) {
+  localStorage.setItem(`dentmatch_ocultos_${lista}`, JSON.stringify(claves.slice(-300)));
+}
+
+function ocultarElemento(lista, clave) {
+  guardarOcultos(lista, [...leerOcultos(lista).filter((c) => c !== clave), clave]);
+}
+
+function volverAMostrar(lista, coincide) {
+  guardarOcultos(lista, leerOcultos(lista).filter((c) => !coincide(c)));
+}

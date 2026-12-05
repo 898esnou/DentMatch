@@ -72,9 +72,29 @@ function pintarClinicas() {
     : `<p class="empty">Aún no agregas ramos. Usa "Agregar Ramo".</p>`;
 }
 
+// Los casos con la postulación cancelada que se cerraron con la X no se muestran. Si la postulación revive, vuelven.
+function casosVisibles() {
+  const ocultos = leerOcultos("casos");
+  return casos.filter((c) => {
+    const clave = String(c.mi_postulacion_id);
+    if (!ocultos.includes(clave)) return true;
+    if (c.mi_postulacion_estado === "Cancelada") return false;
+    volverAMostrar("casos", (otra) => otra === clave);
+    return true;
+  });
+}
+
+function cerrarCaso(solicitudId) {
+  const caso = casos.find((c) => c.id === solicitudId);
+  if (!caso || !confirm("¿Quitar este caso de tu lista? Dejará de mostrarse en este navegador.")) return;
+  ocultarElemento("casos", String(caso.mi_postulacion_id));
+  pintarCasos();
+}
+
 function pintarCasos() {
-  document.getElementById("lista-casos").innerHTML = casos.length
-    ? listaConVerMas("casos", casos, LIMITE_LISTA, filaCaso)
+  const visibles = casosVisibles();
+  document.getElementById("lista-casos").innerHTML = visibles.length
+    ? listaConVerMas("casos", visibles, LIMITE_LISTA, filaCaso)
     : `<p class="empty">No hay casos disponibles con ese filtro.</p>`;
 }
 
@@ -171,6 +191,12 @@ function reportarPublicacion(id) {
   });
 }
 
+function botonCerrarCaso(c) {
+  if (c.mi_postulacion_estado !== "Cancelada") return "";
+  return `<button type="button" class="case-row__cerrar" data-accion="cerrar-caso" data-id="${c.id}"
+    title="Quitar de la lista" aria-label="Quitar este caso de la lista"><span class="material-symbols-rounded">close</span></button>`;
+}
+
 function filaCaso(c) {
   return `
     <article class="card case-row${c.urgente ? " case-row--top" : ""}" data-id="${c.id}">
@@ -186,7 +212,7 @@ function filaCaso(c) {
           <span class="area"><span class="material-symbols-rounded">bookmark</span>${esc(c.area_nombre)}</span>
         </div>
       </div>
-      <div class="case-row__side">${botonesCaso(c)}${reporteDeCaso(c)}</div>
+      <div class="case-row__side">${botonCerrarCaso(c)}${botonesCaso(c)}${reporteDeCaso(c)}</div>
     </article>`;
 }
 
@@ -469,6 +495,7 @@ document.addEventListener("click", (evento) => {
       if (confirm("¿Quitar este ramo?")) accion(`/api/ramos/${id}`, "DELETE", undefined, "Ramo eliminado.", () => Promise.all([cargarRamos(), cargarResumen()]));
       return;
     case "postular": return postular(id);
+    case "cerrar-caso": return cerrarCaso(id);
     case "reportar-publicacion": return reportarPublicacion(id);
     case "responder": return responder(id, el.dataset.respuesta);
     case "cancelar-postulacion":

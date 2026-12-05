@@ -45,6 +45,12 @@
 .case-row__meta .area .material-symbols-rounded { color: var(--secondary-dark); }
 .case-row__side { width: 220px; flex-shrink: 0; display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 14px; text-align: center; }
 .case-row__side .btn { padding: 13px 16px; }
+.case-row__cerrar {
+  align-self: flex-end; width: 26px; height: 26px; margin: -8px -10px -6px 0; display: grid; place-items: center;
+  border: 0; border-radius: 50%; background: none; color: var(--text-muted); cursor: pointer;
+}
+.case-row__cerrar:hover, .case-row__cerrar:focus-visible { background: var(--primary-soft); color: var(--danger); }
+.case-row__cerrar .material-symbols-rounded { font-size: 18px; }
 .btn[disabled] { opacity: .65; cursor: default; }
 .empty { text-align: center; padding: 36px 20px; color: var(--text-muted); font-size: 14px; }
 
